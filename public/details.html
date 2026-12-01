@@ -205,6 +205,8 @@
   try { var q=new URLSearchParams(window.location.search); pid=q.get('pid')||''; token=q.get('token')||''; } catch(e) {}
   var sub=document.getElementById('sub'), err=document.getElementById('err'), form=document.getElementById('form');
   var bank = window.pdoomBankFields, info = null, dpaHtml = '';
+  // Which agreement text was shown; sent with the form (see onboard.html applyTermsText).
+  var shown = { text: 'current', version: '' };
   function val(id) { var el = document.getElementById(id); return el && el.value ? String(el.value) : ''; }
   function fail(m) { err.style.display='block'; err.textContent=m; }
   function showDone(t,m) { form.style.display='none'; document.getElementById('fine').style.display='none'; document.getElementById('done').style.display=''; document.getElementById('done-title').textContent=t; document.getElementById('done-msg').textContent=m; }
@@ -238,7 +240,16 @@
   Promise.all([infoP, docsP]).then(function(res) {
     info = res[0]; var doc = res[1];
     var dpa = doc.getElementById('agreement-1'), lp = doc.querySelector('label[for="f-agree-purchase"]');
+    // onboard.html carries the text before v4 and the v4 text (template#terms-v4);
+    // the server says which one this person re-signs.
+    if (info.terms_v4 === true) {
+      var tpl = doc.getElementById('terms-v4'), c = tpl && tpl.content;
+      if (!c || tpl.getAttribute('data-version') !== info.version) throw new Error('docs');
+      dpa = c.querySelector('[data-v4="agreement-1"]');
+      lp = c.querySelector('[data-v4-label="f-agree-purchase"]') || lp;
+    }
     if (!dpa || !lp) throw new Error('docs');
+    shown = { text: info.terms_v4 === true ? 'v4' : 'current', version: String(info.version || '') };
     dpaHtml = dpa.innerHTML;
     document.getElementById('label-purchase').textContent = lp.textContent.trim();
     sub.innerHTML = 'For <b>' + esc(info.name) + '</b>: enter where you live now and the bank account you want to be paid to. This replaces the details we have on file and re-signs your Data Purchase Agreement with the amount for your country of residence.';
@@ -262,7 +273,8 @@
     if (!document.getElementById('agree-purchase').checked) return fail('Please accept the agreement to continue.');
     var btn = document.getElementById('submit'); btn.disabled = true;
     var body = { pid: pid, token: token, email: email, address: addr, country: ctry,
-                 payout_details: bank.buildPayoutDetails(val), agree_purchase: true, user_agent: navigator.userAgent };
+                 payout_details: bank.buildPayoutDetails(val), agree_purchase: true,
+                 agreement_text: (shown.text === 'v4' ? 'v4' : undefined), version: shown.version, user_agent: navigator.userAgent };
     fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })
       .then(function(r) { return r.json().then(function(d) { return {ok:r.ok, d:d}; }); })
       .then(function(res) {

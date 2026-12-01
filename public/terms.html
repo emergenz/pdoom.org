@@ -43,7 +43,7 @@
     <div class="prose"><p class="sub" id="sub">Loading&hellip;</p></div>
     <div class="err" id="err"></div>
     <form id="form" novalidate style="display:none;">
-      <ul class="terms-changes prose">
+      <ul class="terms-changes prose" id="changes">
         <li id="pay-line">Your monthly amount and how you record stay the same.</li>
         <li>The deal stays the same: you sell the data you upload to p(doom). We've only made the wording clearer for German tax purposes, so the agreement now also states that p(doom) holds the rights to that data exclusively. Your research, code, and other work you do while recording stay entirely yours.</li>
         <!-- Shown only to people still on the first version (terms-info from_first_terms): for everyone on v2026-09-28 these already applied. -->
@@ -51,7 +51,7 @@
         <li class="first-only" style="display:none;">We may license or sell the dataset to companies, including for commercial AI training.</li>
         <li class="first-only" style="display:none;">Both documents now also describe how crowd-cast works today, for example which services we use.</li>
       </ul>
-      <p class="prose" style="max-width:62ch;">Please review the documents below and accept.</p>
+      <p class="prose" id="review-line" style="max-width:62ch;">Please review the documents below and accept.</p>
       <details class="doc" open><summary>Data Purchase and Participation Agreement</summary><div class="doc-body" id="doc-dpa"></div></details>
       <details class="doc"><summary>Privacy and Recording Consent</summary><div class="doc-body" id="doc-privacy"></div></details>
       <label class="terms-check"><input type="checkbox" id="agree-purchase"><span id="label-purchase"></span></label>
@@ -70,7 +70,31 @@
 (function () {
   var API = 'https://ob3iugfiy2.execute-api.us-east-1.amazonaws.com/v1';
   function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  // ===== V4 WORDING: DROP IN HERE =====
+  // Used when the terms being accepted are agreement v4 (terms_v4 from /terms-info).
+  // null keeps the wording this page has today (the markup above and the strings below).
+  // Checkbox labels are not here: the first three come from onboard.html (its
+  // <template id="terms-v4"> has a drop-in spot), the fourth from the server
+  // (PAST_DATA_TEXT_V4 in onboard-lambda/src/index.ts).
+  var V4_WORDING = {
+    title: null,      // headline; today "Updated terms"
+    intro: 'We have updated the crowd-cast Data Purchase Agreement and Privacy Consent (version {version}). The main changes:',      // HTML under the headline; {version} becomes e.g. 2026-12-01
+    changes: [
+      'We pay less than your monthly amount only if you agree to it. You get the lower price by email and decide.',
+      'It now says clearly which recordings count and which don\'t. With this, we aim to be more transparent about the data we need.',
+      'Each month we decide what we buy. By the 15th of the following month you hear from us: we buy your recordings, we offer you a lower price, we put them on hold, or we don\'t buy them.',
+      'Recordings we don\'t buy are deleted. Recordings on hold we can keep for up to two years and still buy, and you can have them deleted at any time.',
+      'We pay within 30 days after we tell you that we buy.'
+    ],    // the "what changed" list: an array of HTML strings, one per bullet; {amount} becomes e.g. $500
+    review: null,     // line above the documents; today "Please review the documents below and accept."
+    button: null,     // today "Accept updated terms"
+    doneTitle: null,  // after accepting; today "Accepted. Thank you."
+    doneMsg: 'Your acceptance and signed copies are on record. You can keep recording as usual.'     // after accepting; today "Your acceptance and signed copies are on record. Nothing else changes, you can keep recording as usual."
+  };
   var pid='', token='';
+  // Which text was shown; sent with the acceptance, and the server refuses a
+  // signature on a text other than the one its PDFs carry.
+  var shown = { text: 'current', version: '' };
   try { var q=new URLSearchParams(window.location.search); pid=q.get('pid')||''; token=q.get('token')||''; } catch(e) {}
   var sub=document.getElementById('sub'), err=document.getElementById('err'), form=document.getElementById('form');
   function fail(m) { err.style.display='block'; err.textContent=m; }
@@ -87,7 +111,17 @@
     if (d.already_accepted) { sub.textContent=''; showDone('Already accepted.', 'You have already accepted the updated terms. Nothing more to do.'); return; }
     var dpa = doc.getElementById('agreement-1'), priv = doc.getElementById('agreement-2');
     var lp = doc.querySelector('label[for="f-agree-purchase"]'), lv = doc.querySelector('label[for="f-agree-privacy"]'), ls = doc.querySelector('label[for="f-agree-special"]');
+    // onboard.html carries the text before v4 and the v4 text (template#terms-v4);
+    // the server says which one is being accepted.
+    var v4 = d.terms_v4 === true;
+    if (v4) {
+      var tpl = doc.getElementById('terms-v4'), c = tpl && tpl.content;
+      if (!c || tpl.getAttribute('data-version') !== d.version) throw new Error('Could not load the documents. Please try again shortly.');
+      dpa = c.querySelector('[data-v4="agreement-1"]'); priv = c.querySelector('[data-v4="agreement-2"]');
+      lp = c.querySelector('[data-v4-label="f-agree-purchase"]') || lp; lv = c.querySelector('[data-v4-label="f-agree-privacy"]') || lv; ls = c.querySelector('[data-v4-label="f-agree-special"]') || ls;
+    }
     if (!dpa || !priv || !lp || !lv || !ls) throw new Error('Could not load the documents. Please try again shortly.');
+    shown = { text: v4 ? 'v4' : 'current', version: String(d.version || '') };
     var fig = dpa.querySelector('#comp-figure'), cur = dpa.querySelector('#comp-currency');
     if (fig) fig.textContent = fmt(d.compensation);
     if (cur && d.compensation) cur.textContent = d.compensation.currency;
@@ -101,6 +135,14 @@
     Array.prototype.forEach.call(document.querySelectorAll('.first-only'), function(li) { li.style.display = first ? '' : 'none'; });
     if (d.past_data_text) document.getElementById('label-past').textContent = d.past_data_text;
     if (d.compensation) document.getElementById('pay-line').textContent = 'Your monthly amount and how you record stay the same: ' + fmt(d.compensation) + ' per month.';
+    if (v4) {
+      var W = V4_WORDING;
+      if (W.title) document.getElementById('title').textContent = W.title;
+      if (W.intro) sub.innerHTML = W.intro.replace('{version}', esc(String(d.version||'').replace(/^v/,'')));
+      if (W.changes) document.getElementById('changes').innerHTML = W.changes.map(function(x) { return '<li>' + x.replace('{amount}', esc(fmt(d.compensation))) + '</li>'; }).join('');
+      if (W.review) document.getElementById('review-line').textContent = W.review;
+      if (W.button) document.getElementById('submit-label').textContent = W.button;
+    }
     form.style.display='';
   }).catch(function(e) { sub.textContent=''; fail(e.message==='docs' ? 'Could not load the documents. Please try again shortly.' : (e.message||String(e))); });
   form.addEventListener('submit', function(ev) {
@@ -108,9 +150,9 @@
     var a=document.getElementById('agree-purchase').checked, b=document.getElementById('agree-privacy').checked, c=document.getElementById('agree-special').checked, e=document.getElementById('agree-past').checked;
     if (!a || !b || !c || !e) return fail('Please tick all four boxes to accept.');
     var btn=document.getElementById('submit'); btn.disabled=true;
-    fetch(API+'/terms-accept', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pid:pid, token:token, agree_purchase:a, agree_privacy:b, agree_special:c, agree_past_data:e, user_agent:navigator.userAgent}) })
+    fetch(API+'/terms-accept', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pid:pid, token:token, agree_purchase:a, agree_privacy:b, agree_special:c, agree_past_data:e, agreement_text:(shown.text==='v4' ? 'v4' : undefined), version:shown.version, user_agent:navigator.userAgent}) })
       .then(function(r) { return r.json().then(function(d) { return {ok:r.ok, d:d}; }); })
-      .then(function(res) { btn.disabled=false; if (!res.ok) return fail(res.d.error||'Something went wrong.'); showDone('Accepted. Thank you.', 'Your acceptance and signed copies are on record. Nothing else changes, you can keep recording as usual.'); })
+      .then(function(res) { btn.disabled=false; if (!res.ok) return fail(res.d.error||'Something went wrong.'); var W = shown.text==='v4' ? V4_WORDING : {}; showDone(W.doneTitle || 'Accepted. Thank you.', W.doneMsg || 'Your acceptance and signed copies are on record. Nothing else changes, you can keep recording as usual.'); })
       .catch(function() { btn.disabled=false; fail('Network error. Please try again.'); });
   });
 })();

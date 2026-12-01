@@ -571,7 +571,7 @@
                 </div>
 
                 <div style="margin-bottom: var(--s-4);">
-                    <a href="/docs/crowd-cast-data-purchase-agreement.pdf" target="_blank" class="btn-back" style="font-size:11px;padding:8px 14px;text-decoration:none;display:inline-block;">Download PDF</a>
+                    <a href="/docs/crowd-cast-data-purchase-agreement.pdf" data-v4-href="/docs/crowd-cast-data-purchase-agreement-v2026-12-01.pdf" target="_blank" class="btn-back" style="font-size:11px;padding:8px 14px;text-decoration:none;display:inline-block;">Download PDF</a>
                 </div>
 
                 <div class="check-row">
@@ -701,7 +701,7 @@
                 </div>
 
                 <div style="margin-bottom: var(--s-4);">
-                    <a href="/docs/crowd-cast-privacy-consent.pdf" target="_blank" class="btn-back" style="font-size:11px;padding:8px 14px;text-decoration:none;display:inline-block;">Download PDF</a>
+                    <a href="/docs/crowd-cast-privacy-consent.pdf" data-v4-href="/docs/crowd-cast-privacy-consent-v2026-12-01.pdf" target="_blank" class="btn-back" style="font-size:11px;padding:8px 14px;text-decoration:none;display:inline-block;">Download PDF</a>
                 </div>
 
                 <div class="check-row">
@@ -732,6 +732,277 @@
             </div>
         </div>
     </main>
+
+    <!-- ===== AGREEMENT v4 TEXT (v2026-12-01) =====
+         The wording of docs/agreement-v4/v4-contract.md (crowd-cast-data-collection), word for word;
+         `npm run check:legal` in onboard-lambda compares it with that file and with the signed PDFs.
+         It is shown instead of the text in #agreement-1 / #agreement-2 above only when the API says
+         v4 is the live terms version (terms_v4 from /onboard/validate-token, /terms-info, /details;
+         see applyTermsText below). terms.html and details.html read it from this page too.
+         Do not edit the wording here. -->
+    <template id="terms-v4" data-version="v2026-12-01">
+                <div data-v4="agreement-1">
+                    <h2>What this agreement covers</h2>
+                    <p>You are participating in crowd-cast, a data collection project run by p(doom). crowd-cast is a desktop recorder that captures screen recordings, keyboard/mouse events, and app/window metadata from applications you choose, along with technical and diagnostic data about the recorder. The goal is to collect real human computer-work data for AI research and commercial AI development.</p>
+                    <p>This agreement sets out how p(doom) buys this data from you. Each upload is a binding offer to sell the uploaded data to p(doom). p(doom) decides which data p(doom) buys. For a regular month that p(doom) buys, p(doom) pays your monthly amount. p(doom) pays less for a month only if you accept the lower price. p(doom) has the right to put data on hold while p(doom) is undecided. Data that p(doom) doesn't buy in the end is deleted.</p>
+                    <p><strong>Data from before you accept.</strong> This agreement also applies, with retroactive effect, to data that you uploaded before you accept this agreement.</p>
+                    <ul>
+                        <li>Data p(doom) hasn't paid for yet: this agreement applies to all of that data, even where an earlier version of this agreement treated that data as sold when you uploaded it. p(doom) decides under this agreement whether to buy that data, by the 15th day of the calendar month after the month in which you accept this agreement. The amounts under "Price and payment" in this agreement apply.</li>
+                        <li>Data p(doom) has already paid for: that data stays bought. You keep the payment, and for that data you also grant p(doom) the rights described in this agreement, on top of the rights you granted before. A month or trial week for which p(doom) has already made a payment counts as paid for as a whole.</li>
+                    </ul>
+
+                    <h2>Your role</h2>
+                    <ul>
+                        <li>You are a private individual, not an employee, freelancer, contractor-for-hours, agent, or representative of p(doom).</li>
+                        <li>There is no employment relationship between you and p(doom).</li>
+                        <li>You may install and use crowd-cast to passively record your own computer work.</li>
+                        <li>You decide when and whether to record. p(doom) does not assign tasks, working hours, deliverables, methods, or a work schedule.</li>
+                        <li>p(doom) does not supervise your work.</li>
+                    </ul>
+
+                    <h2>What p(doom) buys</h2>
+                    <p>Payment is the purchase price for data p(doom) buys, not compensation for labor time.</p>
+                    <p><strong>How buying works.</strong> When you upload data through crowd-cast, you offer to sell that data to p(doom). Each calendar month counts on its own: the data you upload in one calendar month is one offer. A trial week also counts on its own. Each offer is at the full amount: for a calendar month, your monthly amount under this agreement in that calendar month (pro rata for a partial month, see "Months"); for a trial week, one quarter of your monthly amount. Each offer is binding until its decision date: the 15th day of the calendar month after the month of upload, or, for the data of a trial week, the 14th day after the trial week ends. For data from before you accept this agreement, the decision date is set under "Data from before you accept" in this agreement. If p(doom) moves the decision date (see "More time"), your offer stays binding until the new date. If p(doom) proposes a lower price by the decision date, your offer instead stays binding until that lower-price offer expires (see "Lower price"). If p(doom) puts the data on hold, your offer stops being binding with p(doom)'s email (see "On hold"). While an offer is binding, you can't withdraw it, and a request to delete the data doesn't withdraw it.</p>
+                    <p>By the decision date, p(doom) does one of four things:</p>
+                    <ul style="list-style:none;padding-left:0;">
+                        <li>1. p(doom) buys the data at the full amount. The purchase is concluded when p(doom) sends you the email saying that p(doom) buys the data.</li>
+                        <li>2. For a month, p(doom) proposes a lower price (see "Lower price"). The purchase is concluded when you accept the lower price.</li>
+                        <li>3. p(doom) puts the data on hold (see "On hold").</li>
+                        <li>4. p(doom) rejects the data (see below).</li>
+                    </ul>
+                    <p>p(doom) tells you by email what p(doom) decided. Time periods that start with an email from p(doom) start on the day p(doom) sends that email, not on the day you read it.</p>
+                    <p>When p(doom) buys from a month or a trial week, p(doom) buys all the data of that month or week, except data that p(doom) rejects, has put on hold, or is still deciding on (see "More time"). Until data is bought, p(doom) may store and review that data only to decide whether to buy the data, to keep the recorder working, to give you feedback on your recording, to show the recording statistics described in the Privacy and Recording Consent, and to establish, exercise or defend legal claims.</p>
+                    <p><strong>p(doom) reserves the right to reject recordings.</strong> p(doom) has the right to reject recordings in every month and trial week, however much usable recording that month or week has. The amounts under "Price and payment" say what p(doom) pays for data that p(doom) buys; these amounts don't oblige p(doom) to buy. p(doom) uses this right in good faith, and a person at p(doom) makes the decision. Reasons for rejecting data include that the data:</p>
+                    <ul style="list-style:none;padding-left:0;">
+                        <li>1. is private or sensitive (including other people's personal data), corrupted, or legally risky, or is staged or mostly idle;</li>
+                        <li>2. breaks the rules in this agreement, for example because the same work was recorded for another platform at the same time, or because someone other than you recorded it;</li>
+                        <li>3. is unusable recording (see below);</li>
+                        <li>4. comes from a calendar month with too little usable recording to be worth buying (see "Lower price");</li>
+                        <li>5. is of too low quality or relevance for p(doom)'s dataset, for example because the work can't be followed on screen, because the work is mostly repetitive or trivial, or because the work isn't the kind of research or technical computer work crowd-cast collects;</li>
+                        <li>6. is data p(doom) does not need at the time, for example because p(doom)'s dataset or budget plans changed.</li>
+                    </ul>
+                    <p><strong>Usable recording</strong> is your own hands-on work on your own research, engineering or technical projects, visibly captured: for example writing code, running experiments or simulations, analysing data, building models or designs, working out derivations or computations, or making figures from your data. Unusable recording includes, for example:</p>
+                    <ul>
+                        <li>idle time, or a screen that is black or not captured;</li>
+                        <li>coursework, exam preparation and studying (lectures, tutorials, flashcards, learning material);</li>
+                        <li>job, postdoc, grant or university applications, CVs and cover letters;</li>
+                        <li>reading and writing text, for example a literature review or the text of a manuscript, thesis or proposal (making figures, analysing data or working out derivations for a paper still counts);</li>
+                        <li>watching videos, or asking AI tools to explain material without applying that material to your own work;</li>
+                        <li>personal tasks, such as shopping, banking, health, entertainment, social media or private messages;</li>
+                        <li>social media, marketing and sales work, such as ads, thumbnails, video edits, SEO or email campaigns;</li>
+                        <li>preparing teaching material, tutoring, or presenting other people's work, such as slides about a published paper;</li>
+                        <li>administration, such as email, forms, paperwork, accounting or running a business;</li>
+                        <li>setting up or troubleshooting the recorder;</li>
+                        <li>staged, scripted or automated activity, or the same recording counted twice.</li>
+                    </ul>
+                    <p><strong>Data not bought.</strong> Data is not bought if:</p>
+                    <ul style="list-style:none;padding-left:0;">
+                        <li>1. p(doom) rejects the data.</li>
+                        <li>2. By the decision date, p(doom) has not bought the data, proposed a lower price for the data, or put the data on hold.</li>
+                        <li>3. The data is on hold, and you ask p(doom) to delete the data or the two years of the hold end (see "On hold").</li>
+                    </ul>
+                    <p>Data that is not bought is not paid for. p(doom) tells you by email when data is not bought, and deletes that data 30 days after the email, except a part that p(doom) needs to establish, exercise or defend legal claims (see "Stopping participation" in the Privacy and Recording Consent). p(doom) has the right to keep p(doom)'s record of the decision and the recording statistics. If you question a decision before the data is deleted, p(doom) keeps the data until p(doom) has answered.</p>
+                    <p><strong>More time.</strong> If p(doom) needs more time to decide, for example to check whether recordings follow the rules in this agreement, p(doom) has the right to move the decision date for the affected data once, by up to 60 days, and tells you by email before the original decision date. For data p(doom) can only match to you later (for example from a device not yet linked to your account), the decision date is the 15th day of the calendar month after the month in which the data is matched.</p>
+                    <p><strong>On hold.</strong> If p(doom) is not yet sure whether to buy data, p(doom) has the right to put the data on hold, and tells you by email. Data is also on hold if you didn't accept a lower price within the 7 days (see "Lower price"). p(doom) has the right to keep data on hold for up to two years from the email with which p(doom) put the data on hold or first proposed a lower price, in order to buy the data at the full amount, to make you a lower-price offer for a month (for example if later results show that p(doom) needs the data), or to reject the data. While data is on hold, your offer stays open, but you are not bound by it: you can withdraw it at any time by asking p(doom) to delete the data. Until you do, p(doom) has the right to buy the data at the full amount at any time, without needing your agreement again: p(doom) buys by sending you the email saying that p(doom) buys the data. All of this also applies if your participation ends in the meantime.</p>
+
+                    <h2>Price and payment</h2>
+                    <p><strong>Price.</strong> Your monthly amount is <strong id="comp-figure">the amount stated in your personal agreement</strong>. The monthly amount is the price for a regular month, with about 20-25 hours a week of usable recording (see "What p(doom) buys"). Whether a month is a regular month is measured on the usable recording in the data p(doom) buys from that month. You don't have to record any minimum amount; what happens with a month below a regular month is set out under "Lower price" and "On hold". p(doom) may always pay more than your monthly amount. If your payout currency differs from <span id="comp-currency">the currency of that amount</span>, payment is converted at the payment provider's exchange rate on the day of transfer. The stated amount is a total amount. No value-added tax (VAT) is added on top; should any statutory VAT unexpectedly apply, that VAT is treated as included in the stated amount.</p>
+                    <p><strong>Lower price.</strong> For a month with less usable recording than a regular month, or with recording that is less useful for p(doom)'s dataset (for example for the reasons in point 5 under "What p(doom) buys"), p(doom) has the right to propose a lower price instead of buying at the full amount or rejecting the data. p(doom) sends you the lower price by email. The lower price is an offer by p(doom) that is valid for 7 days from that email, and you accept the lower price with the link in the email. If you accept, p(doom) buys the data at the lower price. A lower price that p(doom) proposes by the decision date keeps your own offer binding until that lower-price offer expires. Until then you can't withdraw your own offer, and p(doom) has the right to buy the data at the full amount without needing your agreement again. If you don't accept within the 7 days, the data is on hold (see "On hold"). A lower-price offer that p(doom) makes for data on hold is also valid for 7 days and doesn't bind you.</p>
+                    <p><strong>Trial week.</strong> Your participation starts on the day p(doom) activates it. Your first 7 days are a trial week. p(doom) either buys the trial week's data for one quarter of your monthly amount, or buys none of that data. p(doom) also has the right to put a trial week's data on hold (see "On hold"). If p(doom) buys none, p(doom) may offer you another trial week, but doesn't have to.</p>
+                    <p><strong>Months.</strong> After the trial week, your monthly amount applies per calendar month. A partial month is a month in which you start or end, a trial week falls, or your amount changes. For a partial month, the amount is pro rata, each part of the month is priced at the amount that applies to that part, and usable recording is compared with a regular month over the days you participated. Usable recording counts towards the calendar month in which it was recorded, whenever it is uploaded. The monthly amount is owed only once per calendar month.</p>
+                    <p><strong>Payment.</strong> p(doom) pays within 30 days after the purchase is concluded. Each payment comes with a statement, or with an email, that says what p(doom) bought and the price.</p>
+                    <p><strong>Your amount.</strong> Your monthly amount is set when you join, from the information in your application, such as your degree, your role and your country of residence. At any time, p(doom) has the right to offer you a different amount from a future date, as a change to this agreement (see "Changes to this agreement"). A higher amount applies without your acceptance.</p>
+                    <p><strong>Payment account.</strong> p(doom) pays only into an account held in your own name, or jointly in your name.</p>
+
+                    <h2>What you may record</h2>
+                    <ul>
+                        <li>Your own computer work that you would be doing anyway, not work done only for the recording.</li>
+                        <li>Work you own or have permission to share.</li>
+                    </ul>
+                    <p>You record only under your own crowd-cast account. Nobody else records under your account, and you don't record under anyone else's.</p>
+
+                    <h2>What you must NOT record</h2>
+                    <ul>
+                        <li>Employer-confidential or client-confidential material</li>
+                        <li>NDA-covered work</li>
+                        <li>Other people's personal data, such as colleagues', clients', or patients' records</li>
+                        <li>Meetings or calls</li>
+                        <li>Medical records</li>
+                        <li>Any material you do not have the right to share</li>
+                        <li>The same sessions for another data-collection platform or recorder at the same time. What you sell to p(doom) must be exclusive to p(doom).</li>
+                    </ul>
+                    <p>From upload until p(doom) has bought the data or the data is not bought, you don't offer, license, sell or give that data, or a copy of that data, to anyone else. Data p(doom) has bought you don't pass on at all, including copies you receive from p(doom).</p>
+
+                    <h2>Rights in your data</h2>
+                    <p>When p(doom) buys data from you (see "What p(doom) buys"), you sell that data to p(doom) exclusively. The price under "Price and payment" is the purchase price for the data p(doom) buys and for the rights in that data described in this section. For the data p(doom) buys, you grant p(doom) the exclusive, irrevocable, worldwide, and perpetual right to use the data (ausschließliches Nutzungsrecht, Section 31(3) UrhG), including any rights you may hold in that data. Exclusive means that only p(doom), and anyone p(doom) passes these rights on to, may use the data in these ways. "Your data" means everything crowd-cast uploads: screen recordings, keyboard and mouse events, app/window metadata, and technical and diagnostic data. For data uploaded before you accept this agreement, see "Data from before you accept" under "What this agreement covers". The right to use the data includes the right to:</p>
+                    <ul>
+                        <li>Reproduce, store, and archive the data</li>
+                        <li>Distribute, publish, and make publicly available</li>
+                        <li>Modify, adapt, and create derivative works</li>
+                        <li>Use for AI model training, evaluation, and benchmarking</li>
+                        <li>Include in datasets for research and commercial purposes</li>
+                        <li>Sublicense, sell, and commercially distribute the data or derivative works</li>
+                    </ul>
+                    <p>These usage rights survive termination of this agreement, are permanent regardless of whether your participation continues, and never pass back to you. p(doom) may exercise these rights without attribution. You agree that p(doom) may grant sublicenses and may transfer these rights, in whole or in part, to third parties, including licensees, buyers of the dataset, and any successor to p(doom)'s business (Sections 34 and 35 UrhG).</p>
+                    <p>You consent to the use of your data without attribution (Namensnennungsrecht) and agree not to object to modifications of your data for the purposes described above.</p>
+                    <p>Both parties acknowledge that all types of use listed in this agreement (including research, dataset construction, AI model training and evaluation, public dataset release, and commercial distribution) are known and established types of use at the time of this agreement.</p>
+                    <p>These rights cover the bought data as such, whole and in parts (for example clips, frames and cut-outs from frames). p(doom) gets rights in the bought data, not in your work itself: your research, code, writing, results, and any other work you do while recording remain entirely yours, and you remain free to use, publish, and commercialize that work in any way.</p>
+                    <p>These usage rights are without prejudice to your statutory data protection rights, which are described in the Privacy and Recording Consent.</p>
+                    <p>You confirm that, to the best of your knowledge, you have the right to provide this data and grant these usage rights, and that you have followed the rules above on what you must not record.</p>
+
+                    <h2>Transfer of this agreement</h2>
+                    <p>p(doom) has the right to transfer this agreement as a whole to a company that takes over p(doom)'s business, or the part of it that runs crowd-cast. p(doom) tells you in advance, by email, who will take this agreement over. You may end this agreement when the transfer happens.</p>
+
+                    <h2>Indemnification</h2>
+                    <p>You agree to indemnify and hold p(doom) harmless from claims, damages, losses, or expenses arising from: (a) your breach of this agreement, (b) your recording of material you did not have the right to share, or (c) any third-party claim that your submitted data infringes intellectual property rights, privacy rights, or confidentiality obligations. This indemnification is limited to cases of intentional or grossly negligent breach on your part. This limit applies only to this indemnification. p(doom)'s statutory rights as buyer, for example to reduce the price or undo the purchase of data you had no right to sell, are unaffected.</p>
+
+                    <h2>Limitation of liability</h2>
+                    <p>p(doom)'s liability for damages under this agreement is as follows: liability for intent (Vorsatz) and gross negligence (grobe Fahrlässigkeit) is unlimited. Liability for culpable injury to life, body, or health is unlimited. Liability for breach of essential contractual obligations (Kardinalpflichten) through ordinary negligence is limited to foreseeable, contract-typical damages. Essential contractual obligations are obligations without which this agreement could not be carried out properly at all, and which a party to an agreement like this can normally expect the other party to keep. Otherwise, p(doom) is not liable for ordinary negligence. Liability under the German Product Liability Act (Produkthaftungsgesetz) and under data protection law (GDPR Art. 82) remains unaffected.</p>
+
+                    <h2>Monthly statements</h2>
+                    <p>The statements that come with each payment (Auszahlungsbelege, Data Purchase Statements) are not invoices under German VAT law (UStG). No VAT is shown and no input VAT (Vorsteuer) is claimed.</p>
+
+                    <h2>Tax responsibility</h2>
+                    <p>You are responsible for determining and fulfilling any tax obligations arising from payments you receive under this agreement, in your country of residence or tax jurisdiction. p(doom) does not withhold income tax, wage tax, social security contributions, or VAT for private individual participants unless required by applicable law.</p>
+
+                    <h2>Termination</h2>
+                    <p>Either party can end this agreement at any time, for any reason, with no penalty. Notice by email is sufficient. The end date is the day on which this agreement ends: the day named in the notice, which can't be earlier than the day of the notice, or the day of the notice if no day is named, or the day set under "Changes to this agreement". p(doom) still decides on the data you uploaded up to the end date, where p(doom) hasn't decided yet, as described under "What p(doom) buys", and your offers for that data stay binding as described there. Data p(doom) buys from the month in which the agreement ends is priced over the days you participated and paid as described under "Price and payment". Data uploaded after the end date is not bought and is deleted without a separate email, unless p(doom) tells you that p(doom) buys that data under this agreement. Termination does not affect rights in data p(doom) has bought.</p>
+
+                    <h2>Right of withdrawal (Widerrufsrecht)</h2>
+                    <p>You have the right to withdraw from this agreement within 14 days without giving any reason. The withdrawal period expires 14 days after the day of the conclusion of the contract. This agreement is concluded on the day you accept this agreement during onboarding; an updated version is concluded on the day you accept the update. To exercise the right of withdrawal, you must inform p(doom) (pdoom UG, Volkartstr. 43, 80636 München, Germany, mihir@pdoom.org) of your decision to withdraw by an unequivocal statement (e.g. an email). You may use the following model withdrawal form, but it is not obligatory:</p>
+                    <p style="font-style:italic;font-size:12px;background:#f5f5f0;padding:8px 12px;border-left:2px solid #ccc;">"I hereby give notice that I withdraw from my crowd-cast Data Purchase and Participation Agreement. Concluded on [date]. Name of participant. Address. Signature (only if sent on paper). Date."</p>
+                    <p>If you withdraw from your first agreement with p(doom), data you uploaded is deleted and is not paid for. If you withdraw from an updated version, the previous version applies again to all your data, as if you had not accepted the update.</p>
+
+                    <h2>Changes to this agreement</h2>
+                    <p>p(doom) has the right to propose changes to this agreement, such as a new version or a new amount. A higher amount applies without your acceptance (see "Your amount"). Any other change applies once you accept that change, and applies to data you uploaded before accepting only where the change says so; until you accept, this agreement continues without that change. If p(doom) asks you to accept such a change by a stated date and you haven't accepted the change by that date, this agreement, and with it your participation, ends at the end of the calendar month in which that date falls.</p>
+
+                    <h2>Governing law</h2>
+                    <p>This agreement is governed by German law. If you are a consumer, this does not deprive you of the protection of mandatory provisions of the law of the country where you habitually reside. If a dispute arises, both parties will try to resolve it informally first. If you live outside the European Union, Switzerland, Norway and Iceland, the courts of Munich, Germany, have exclusive jurisdiction over disputes arising from this agreement.</p>
+                </div>
+                <div data-v4="agreement-2">
+                    <p><strong>Data Controller:</strong> pdoom UG (haftungsbeschränkt), Volkartstr. 43, 80636 München, Germany<br>
+                    <strong>Contact:</strong> mihir@pdoom.org</p>
+                    <p>This consent form is separate from the Data Purchase and Participation Agreement (the "Data Purchase Agreement"). This consent form covers what data is collected, how that data is used, and your rights under data protection law (GDPR). This version (v2026-12-01) also applies to data you uploaded before accepting this version.</p>
+
+                    <h2>What is recorded</h2>
+                    <ul>
+                        <li>Screen video of the applications you have selected for recording</li>
+                        <li>Keyboard and mouse events in the recorded applications (keystrokes, clicks, scrolls, cursor movement). Keystrokes are recorded as you type them, including passwords. If you don't want a password in your recording, stop recording before you type it, or delete the last 10 minutes afterwards from the tray menu.</li>
+                        <li>App and window metadata (which application is active, window titles, timestamps)</li>
+                        <li>Technical and diagnostic data (operating system, app version, display setup, and the recorder's diagnostic and crash logs, which can include your account email, window titles, and which application is in the foreground). Diagnostic logs may also be uploaded while recording is stopped.</li>
+                    </ul>
+
+                    <h2>What is NOT recorded</h2>
+                    <ul>
+                        <li>Audio or microphone input</li>
+                        <li>Camera or webcam</li>
+                        <li>Screen video of applications you have not selected, unless you choose to record your entire screen, you select no applications, or your desktop does not support recording individual applications. In these cases the whole screen is recorded.</li>
+                        <li>Screen video and input events while recording is stopped</li>
+                    </ul>
+
+                    <h2>You control what gets recorded</h2>
+                    <ul>
+                        <li>You choose which applications crowd-cast records, or whether it records your entire screen.</li>
+                        <li>You can stop recording at any time.</li>
+                        <li>You can delete the last 10 minutes of recording from the tray menu, and you can pause uploads.</li>
+                    </ul>
+
+                    <h2>What you must avoid recording</h2>
+                    <p>Even within selected apps, you are responsible for making sure you do not record:</p>
+                    <ul>
+                        <li>Meetings, calls, or video chats</li>
+                        <li>Work covered by an NDA or confidentiality agreement</li>
+                        <li>Employer-confidential or client-confidential material</li>
+                        <li>Medical records</li>
+                    </ul>
+                    <p>If you accidentally capture something sensitive, stop recording and delete the last 10 minutes if possible. Otherwise, contact mihir@pdoom.org and p(doom) will review the recording and, where appropriate, reject or delete the recording.</p>
+
+                    <h2>How your data is used</h2>
+                    <p>p(doom) reviews your data for quality control and safety checks. For data that p(doom) buys, p(doom) has the right to use the data in every way set out under "Rights in your data" in the Data Purchase Agreement. For example, p(doom) has the right to:</p>
+                    <ul>
+                        <li>use that data for research and to train and evaluate AI models</li>
+                        <li>publish that data openly, for example in public dataset releases that anyone can download and use</li>
+                        <li>license or sell that data to research partners and companies, including for commercial AI training</li>
+                    </ul>
+                    <p>p(doom) may also show pseudonymised statistics about recording activity, such as hours recorded per participant, on public dashboards.</p>
+                    <p>What "public release" means in practice: If data p(doom) bought from you is included in a publicly released dataset, that data will be available for anyone to download and use. Do not record things you would not want made public.</p>
+
+                    <h2>How p(doom) decides what it buys</h2>
+                    <p>To decide what to buy, p(doom) reviews recordings with automated tools and people (see "Automated decision-making"). The checks include whether the recording is usable, how much usable recording a month contains, and whether the rules are followed, for example whether the same work is recorded elsewhere at the same time, or whether someone else records under your account.</p>
+
+                    <h2>Legal basis for processing</h2>
+                    <p>p(doom) processes your data on the following legal bases:</p>
+                    <ul>
+                        <li>Recording collection: Your explicit consent (GDPR Art. 6(1)(a)). You choose to install the tool, select apps, and start recording. You can withdraw this consent at any time by stopping the recorder and telling p(doom). Withdrawal does not affect the lawfulness of processing before it, and data already uploaded continues to be processed as described below.</li>
+                        <li>Uploaded data (retention, review, research, publication, licensing): p(doom)'s legitimate interest (GDPR Art. 6(1)(f)). For data p(doom) hasn't bought yet, the interest is in deciding which data to buy, including keeping data on hold so that p(doom) can still buy it, keeping the recorder working, giving you feedback on your recording, and showing recording statistics. For data p(doom) bought from you under the Data Purchase Agreement, the interest is in using the data in the ways set out under "Rights in your data" in the Data Purchase Agreement, in particular in training and evaluating AI models and in building datasets for AI training, including public releases and licensing to research partners and companies. This interest is balanced by the fact that you voluntarily recorded the data, chose what to share, were fully informed about the use of the data (including public release and licensing), and are paid for the data p(doom) buys under the Data Purchase Agreement.</li>
+                        <li>Special category data: Your explicit consent (GDPR Art. 9(2)(a)) for any inadvertently captured special category data.</li>
+                        <li>Technical and diagnostic data: p(doom)'s legitimate interest (GDPR Art. 6(1)(f)) in keeping the recorder working, fixing problems with your installation, and documenting how recordings were captured.</li>
+                        <li>Personal information (name, email, postal address, country of residence, payout and bank details, and the confirmations you give during onboarding): Contractual necessity (GDPR Art. 6(1)(b)). Your monthly amount may depend on your country of residence.</li>
+                    </ul>
+
+                    <h2>Stopping participation</h2>
+                    <p>You can stop participating at any time by stopping the recorder and notifying p(doom) at mihir@pdoom.org.</p>
+                    <ul>
+                        <li>Future recordings: p(doom) doesn't buy data you upload after your participation ends (see "Termination" in the Data Purchase Agreement). Uninstall crowd-cast; until you do, crowd-cast may still upload data.</li>
+                        <li>Data p(doom) rejects or doesn't buy: This data is deleted 30 days after p(doom) tells you that p(doom) doesn't buy the data, or later if you have questioned the decision (see "What p(doom) buys" in the Data Purchase Agreement). If p(doom) needs some of this data to establish, exercise or defend legal claims, p(doom) keeps only that part, only for that purpose, and deletes that part once the part is no longer needed.</li>
+                        <li>Data on hold: This data is kept or deleted as described under "On hold" in the Data Purchase Agreement.</li>
+                        <li>Bought data: Data p(doom) has bought from you is retained and used under p(doom)'s legitimate interest. Bought data is not removed on request, except where GDPR requires removal (see "Your rights", which gives the cases). Data already received by third parties cannot be retracted, but where data is deleted because GDPR requires deletion, p(doom) informs licensees who received that data, where this is possible and proportionate.</li>
+                    </ul>
+                    <p>You may withdraw your Art. 9 consent for special category data processing at any time. If you withdraw, p(doom) will take reasonable steps to identify and redact special category data from your recordings. Redaction may not catch everything, so only record content you are comfortable sharing.</p>
+
+                    <h2>International data transfers</h2>
+                    <p>Your data is stored and processed on infrastructure operated by p(doom) or by its cloud and computing providers, including providers of clusters used to train AI models. p(doom) may move data between these providers and change providers at any time. For any transfer outside the EU, including to cloud and computing providers and to research partners and companies that license the dataset, p(doom) relies on an EU adequacy decision, the EU-US Data Privacy Framework, or the European Commission's Standard Contractual Clauses (SCCs). When bought data is included in a publicly released open dataset, that data will be accessible worldwide.</p>
+
+                    <h2>Data retention</h2>
+                    <ul>
+                        <li>Recordings p(doom) hasn't bought yet are stored on p(doom)'s secure infrastructure until they are bought or deleted as not bought. p(doom) has the right to keep recordings on hold for up to two years, so that p(doom) can still buy them or make you an offer (see "On hold" in the Data Purchase Agreement).</li>
+                        <li>Recordings p(doom) rejects or doesn't buy are deleted, as described under Stopping participation.</li>
+                        <li>Diagnostic logs are retained as long as the recordings that the logs relate to, because the logs document how those recordings were captured.</li>
+                        <li>Recordings p(doom) buys are retained for the lifetime of the research dataset to support ongoing AI research and reproducibility.</li>
+                        <li>Your personal information is retained for the duration of your participation and afterward for as long as German commercial and tax record-keeping obligations require (HGB s257, AO s147, currently up to 10 years), then deleted.</li>
+                    </ul>
+
+                    <h2>Recipients</h2>
+                    <p>Your data may be shared with the following categories of recipients:</p>
+                    <ul>
+                        <li>Cloud and computing providers, for example for storage and AI training, as processors. p(doom) may change these providers at any time.</li>
+                        <li>Providers of AI models used to review, summarise and process recordings and data derived from them, as processors bound by a data processing agreement</li>
+                        <li>The general public, if data p(doom) bought from you is included in a publicly released dataset</li>
+                        <li>Research partners and companies that license the dataset</li>
+                        <li>Qonto (payment processor) for processing payouts</li>
+                        <li>Google (Gmail for email communication, and address validation during onboarding)</li>
+                    </ul>
+
+                    <h2>Special category data</h2>
+                    <p>Despite the controls described above, screen recordings may inadvertently capture information revealing health conditions, political opinions, religious beliefs, trade union membership, or other sensitive personal data ("special categories" under GDPR Art. 9). p(doom) does not intentionally collect this data, but cannot guarantee that none of this data remains in data that p(doom) publishes.</p>
+
+                    <h2>Data Protection Officer</h2>
+                    <p>p(doom) has not appointed a Data Protection Officer. For data protection inquiries, contact mihir@pdoom.org.</p>
+
+                    <h2>Provision of data</h2>
+                    <p>Providing your recordings is voluntary but necessary for participation in crowd-cast and for being paid. If you do not provide recordings, p(doom) cannot pay you under the Data Purchase Agreement. Providing your personal information (name, email, postal address, country of residence, and payout details) is necessary for contract performance.</p>
+
+                    <h2>Automated decision-making</h2>
+                    <p>p(doom) uses AI models to help assess the relevance and quality of recordings, and these assessments can inform the price p(doom) pays or proposes. This is a form of profiling. Decisions about rejecting data and about the price p(doom) pays or proposes are always made by a person at p(doom), not by automated means alone (GDPR Art. 22).</p>
+
+                    <h2>Your rights</h2>
+                    <p>Under GDPR, you have the right to: access the personal data p(doom) holds about you, correct inaccurate data, request deletion (for data p(doom) bought, only where GDPR requires deletion, for example after a successful objection under Art. 21; data p(doom) bought is otherwise not deleted on request, and special category data in bought data is redacted as described under "Stopping participation"), restrict processing, object to processing based on legitimate interest, data portability where GDPR provides for it, and lodge a complaint with the Bayerisches Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach, Germany (lda.bayern.de).</p>
+                    <p>Right to object (Art. 21): You have the right to object to processing of your data based on legitimate interest at any time, on grounds relating to your particular situation. If you object, p(doom) will cease processing unless p(doom) demonstrates compelling legitimate grounds that override your interests, rights, and freedoms, or needs the data to establish, exercise or defend legal claims. p(doom) assesses each objection individually. For data p(doom) bought, the fact that you sold that data to p(doom) under the Data Purchase Agreement is a significant ground for continued processing.</p>
+                    <p>You may obtain a copy of the applicable international transfer safeguards by contacting mihir@pdoom.org.</p>
+                    <p>p(doom) will respond to data protection requests within the time limits of GDPR Art. 12(3). To exercise any of these rights, contact mihir@pdoom.org.</p>
+                </div>
+                <!-- ===== V4 CHECKBOX LABELS: DROP IN HERE =====
+                     The three acceptance checkboxes keep their current labels (the label elements
+                     for f-agree-purchase, f-agree-privacy, f-agree-special above) until a v4 label is added
+                     here. To give a checkbox its own v4 label, add an element like the one below,
+                     outside this comment; onboard.html, terms.html and details.html then use it
+                     whenever they show the v4 text:
+                       [span data-v4-label="f-agree-purchase"]New label text[/span]   (with angle brackets)
+                     The fourth checkbox on terms.html (earlier uploads) is worded on the server:
+                     PAST_DATA_TEXT_V4 in onboard-lambda/src/index.ts. -->
+                <span data-v4-label="f-agree-purchase">I have read and accept the Data Purchase and Participation Agreement. I confirm that I participate as a private individual. I understand that each upload is a binding offer to sell the uploaded data to p(doom), and that data p(doom) buys becomes a permanent part of the dataset, subject to my rights under GDPR.</span>
+    </template>
+
 
     <div class="footer-canvas">
 <footer class="site-footer" data-nav-theme="light">
@@ -816,6 +1087,35 @@
        the API answers, the fallback matches the server's own default (standard,
        unknown country -> Rest of world). */
     let compInfo = null;
+    /* Which agreement text is on screen. The page carries two: the text before
+       v4 (in the step panels) and the v4 text (template#terms-v4). The API says
+       which one is live (terms_v4 from validate-token), so switching the server
+       to v4 switches this page with it; the submit reports what was shown and
+       the server refuses a signature on the other text. */
+    let termsShown = { text: 'current', version: 'v2026-10-13' };
+
+    function applyTermsText(data) {
+        try {
+            const tpl = document.getElementById('terms-v4');
+            if (!data || data.terms_v4 !== true || !tpl) return;
+            if (data.terms_version !== tpl.getAttribute('data-version')) return;
+            const dpa = tpl.content.querySelector('[data-v4="agreement-1"]');
+            const privacy = tpl.content.querySelector('[data-v4="agreement-2"]');
+            if (!dpa || !privacy) return;
+            document.getElementById('agreement-1').innerHTML = dpa.innerHTML;
+            document.getElementById('agreement-2').innerHTML = privacy.innerHTML;
+            tpl.content.querySelectorAll('[data-v4-label]').forEach(function (el) {
+                const label = document.querySelector('label[for="' + el.getAttribute('data-v4-label') + '"]');
+                if (label) label.textContent = el.textContent.trim();
+            });
+            document.querySelectorAll('a[data-v4-href]').forEach(function (a) {
+                a.setAttribute('href', a.getAttribute('data-v4-href'));
+            });
+            termsShown = { text: 'v4', version: data.terms_version };
+        } catch (err) {
+            console.error('terms text switch failed', err);
+        }
+    }
 
     // Token validation on page load
     async function initToken() {
@@ -843,6 +1143,7 @@
             inviteToken = token;
             inviteEmail = data.email;
             compInfo = data.comp || null;
+            applyTermsText(data);
             renderCompensation();
             document.getElementById('f-email').value = inviteEmail;
             document.getElementById('f-email').readOnly = true;
@@ -1328,7 +1629,8 @@
                 sanctions_confirmed: true,
                 ip_confirmed: true,
             },
-            agreement_version: 'v2026-10-13',
+            agreement_version: termsShown.version,
+            agreement_text: termsShown.text === 'v4' ? 'v4' : undefined,
             accepted_at: new Date().toISOString(),
             user_agent: navigator.userAgent,
         };
