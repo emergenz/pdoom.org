@@ -957,6 +957,7 @@
                 <span class="tab-btn" id="tab-applicants" onclick="switchTab('applicants')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Applicants</span>
                 <span class="tab-btn" id="tab-partners" onclick="switchTab('partners')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Partners</span>
                 <span class="tab-btn" id="tab-participants" onclick="switchTab('participants')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Participants</span>
+                <span class="tab-btn" id="tab-decide" onclick="switchTab('decide')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Decide</span>
                 <span class="tab-btn" id="tab-payouts" onclick="switchTab('payouts')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Payouts</span>
                 <span class="tab-btn" id="tab-forecast" onclick="switchTab('forecast')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Forecast</span>
             </div>
@@ -1111,6 +1112,8 @@
             <!-- Participants view (admin only) -->
             <div id="participants-view" style="display:none;"></div>
             <div id="payouts-view" style="display:none;"></div>
+            <!-- Agreement v4: decide each month (buy, offer, hold, not bought) before it reaches Payouts (admin only) -->
+            <div id="decide-view" style="display:none;"></div>
             <!-- Applicant review "Tinder" queue (admin only) -->
             <div id="review-view" style="display:none;"></div>
             <!-- Participant recording-health nudges "Tinder" queue (admin only) -->
@@ -2696,6 +2699,8 @@
         myEl.style.display = tab === 'my' ? 'block' : 'none';
         partEl.style.display = tab === 'participants' ? 'block' : 'none';
         payEl.style.display = tab === 'payouts' ? 'block' : 'none';
+        var decEl = document.getElementById('decide-view');
+        if (decEl) decEl.style.display = tab === 'decide' ? 'block' : 'none';
         revEl.style.display = tab === 'review' ? 'block' : 'none';
         nudgeEl.style.display = tab === 'nudges' ? 'block' : 'none';
         if (followEl) followEl.style.display = tab === 'followups' ? 'block' : 'none';
@@ -2751,9 +2756,15 @@
             fcTab.style.borderBottomColor = tab === 'forecast' ? 'var(--ink)' : 'transparent';
             fcTab.style.color = tab === 'forecast' ? 'var(--ink)' : 'var(--muted)';
         }
+        var decTab = document.getElementById('tab-decide');
+        if (decTab) {
+            decTab.style.borderBottomColor = tab === 'decide' ? 'var(--ink)' : 'transparent';
+            decTab.style.color = tab === 'decide' ? 'var(--ink)' : 'var(--muted)';
+        }
         if (tab === 'my') renderMyOverview();
         if (tab === 'participants') renderParticipantsView();
         if (tab === 'payouts') renderPayoutsView();
+        if (tab === 'decide') renderDecideTab();
         if (tab === 'review') renderReviewTab();
         if (tab === 'nudges') renderNudgesTab();
         if (tab === 'followups') renderFollowupsTab();
@@ -3275,6 +3286,7 @@
                     '<span data-view="batch" style="font-size:13px;font-weight:500;padding:5px 14px;cursor:pointer;border-left:1px solid var(--rule-strong);">Pay in batches</span>' +
                 '</div>' +
             '</div>' +
+            '<div id="payouts-v4-note"></div>' +
             '<div id="payouts-loading" style="padding:12px;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums;">Loading payouts...</div>' +
             '<div id="payouts-table"></div>' +
             '<div id="payouts-summary" style="margin-top:16px;"></div>' +
@@ -3322,7 +3334,7 @@
         .then(function(data) {
             if (loadingEl) loadingEl.style.display = 'none';
             if (data.error) { if (tableEl) tableEl.innerHTML = '<div style="padding:12px;font-size:13px;color:var(--bad);font-variant-numeric:tabular-nums;">' + escapeHtml(data.error) + '</div>'; return; }
-            _payoutsData = data.payouts || [];
+            _payoutsData = splitV4Payouts(data.payouts || []);
             _payoutsParticipants = data.participants || {};
             _payoutsHeld = data.terms_held || [];
             renderPayoutsTable();
@@ -3336,6 +3348,12 @@
 
     function renderPayoutsTable() {
         paintPayoutsToggle();
+        var v4Note = document.getElementById('payouts-v4-note');
+        if (v4Note) v4Note.innerHTML = _payoutsWaitingV4 > 0
+            ? '<div style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">' + _payoutsWaitingV4 + ' v4 row' + (_payoutsWaitingV4 === 1 ? ' is' : 's are') +
+              ' not bought yet and wait in the <a href="#" onclick="switchTab(\'decide\');return false;" style="color:var(--ink);">Decide tab</a>.' +
+              ' A row comes here once bought (Buy full) or once the participant accepts an offer.</div>'
+            : '';
         if (_payoutsView === 'batch') { renderPayoutsBatch(); return; }
         var tableDiv = document.getElementById('payouts-table');
         var summaryDiv = document.getElementById('payouts-summary');
@@ -4427,11 +4445,11 @@
         .then(function(resp) { return resp.json(); })
         .then(function(data) {
             if (data.payouts) {
-                _payoutsData = data.payouts;
+                _payoutsData = splitV4Payouts(data.payouts);
                 _payoutsParticipants = data.participants || {};
                 _payoutsHeld = data.terms_held || [];
             }
-            var pending = (data.payouts || []).filter(function(p) { return p.status === 'pending' && !p.terms_gated; }).length;
+            var pending = (_payoutsData || []).filter(function(p) { return p.status === 'pending' && !p.terms_gated; }).length;
             var tab = document.getElementById('tab-payouts');
             if (tab) tab.textContent = pending > 0 ? 'Payouts (' + pending + ')' : 'Payouts';
         })
@@ -4440,11 +4458,338 @@
         // Fetch pending reviews count
         fetchPendingCount();
 
+        // Undecided v4 months (Decide tab)
+        fetchDecideBadge();
+
         // Fetch applicant-review queue count (also nudges the finalizer)
         fetchReviewBadge();
 
         // Fetch participant recording-health nudge queue count
         fetchNudgeBadge();
+    }
+
+    /* ---------- Decide tab (agreement v4) ----------
+       Every v4 month or trial week nobody has decided yet, oldest decision date
+       first. Four choices, each one of the existing price tasks on the server:
+         Buy full    the "we buy" mail now; payment within 30 days (then Payouts)
+         Offer       a lower price, valid 7 days; bought once they accept, else on hold
+         Hold        up to two years; they can ask for deletion meanwhile
+         Not bought  the not-bought mail; the data is deleted 30 days later
+       Every button first fetches the exact mail (server dry run); nothing is sent
+       until Send. A month without a decision by its date is not bought. */
+    var _decideData = null;
+    var _payoutsWaitingV4 = 0;
+    var DECIDE_BTN = 'display:inline-flex;align-items:center;font:inherit;font-size:12.5px;font-weight:500;padding:4px 10px;border:1px solid var(--rule-strong);border-radius:3px;cursor:pointer;background:var(--paper);color:var(--ink);';
+    var DECIDE_TITLES = { buy: 'Buy at the full amount', offer: 'Offer a lower price', hold: 'Put on hold', not_bought: 'Not bought', restore: 'Restore the full amount' };
+    var DECIDE_SEND = { buy: 'Send "we buy" mail', offer: 'Send offer', hold: 'Send hold mail', not_bought: 'Send, deletion follows', restore: 'Restore' };
+    var DECIDE_DONE = { buy: '"We buy" mail sent for', offer: 'Offer sent for', hold: 'Hold mail sent for', not_bought: 'Not-bought mail sent for', restore: 'Full amount restored on' };
+    (function() {
+        var st = document.createElement('style');
+        st.textContent = '.dec-act:focus-visible,.dec-primary:focus-visible,.dec-cancel:focus-visible,.dec-offer:focus-visible{outline:2px solid var(--ink);outline-offset:2px}' +
+            '.dec-primary:disabled{opacity:.45;cursor:not-allowed}';
+        document.head.appendChild(st);
+    })();
+
+    /* v4 rows that are not bought yet wait in the Decide tab, not in Payouts. Fails
+       open: a row without price info (older server, enrichment error) stays visible. */
+    function splitV4Payouts(rows) {
+        var shown = [], waiting = 0;
+        (rows || []).forEach(function(p) {
+            var undecided = p.price_v4 === true && p.status === 'pending' && !!p.price_state
+                && p.price_state !== 'bought' && p.price_state !== 'accepted';
+            if (undecided) waiting++; else shown.push(p);
+        });
+        _payoutsWaitingV4 = waiting;
+        return shown;
+    }
+
+    function priceApi(path, body) {
+        return fetch(ONBOARD_API + '/payouts/' + path, {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + _authToken, 'Content-Type': 'application/json' },
+            body: JSON.stringify(body || {})
+        }).then(function(resp) {
+            return resp.json().catch(function() { return {}; }).then(function(j) {
+                if (!resp.ok && !j.error) j.error = 'Request failed (' + resp.status + ')';
+                return j;
+            });
+        });
+    }
+
+    function fetchDecideBadge() {
+        priceApi('price-status').then(function(d) {
+            if (!d || !d.counts) return;
+            var today = d.today || new Date().toISOString().slice(0, 10);
+            var ended = function(r) { return decideEnded(r, today); };
+            var n = (d.decide || []).filter(ended).length + (d.proposal || []).filter(ended).length + (d.old_cut || []).length + (d.lapsed || []).length;
+            var tab = document.getElementById('tab-decide');
+            if (tab) tab.textContent = n > 0 ? 'Decide (' + n + ')' : 'Decide';
+        }).catch(function() {});
+    }
+
+    function decideMoney(cur, x) {
+        if (x === null || x === undefined || x === '') return '';
+        return (cur || 'USD') + ' ' + Number(x).toFixed(2);
+    }
+    function decidePeriod(r) {
+        return String(r.period_start || '?').slice(0, 10) + ' to ' + String(r.period_end || '?').slice(0, 10);
+    }
+    function decideDay(x) { return String(x || '').slice(0, 10); }
+
+    function renderDecideTab(msg) {
+        if (!_isAdmin) return;
+        var el = document.getElementById('decide-view');
+        if (!_decideData) el.innerHTML = '<div class="outline-box" style="padding:24px;font-size:13px;color:var(--faint);">Loading…</div>';
+        priceApi('price-status').then(function(d) {
+            if (d.error) { el.innerHTML = '<div class="outline-box" style="padding:24px;font-size:13px;color:var(--bad);">' + escapeHtml(d.error) + '</div>'; return; }
+            _decideData = d;
+            paintDecide(msg);
+        }).catch(function(err) {
+            el.innerHTML = '<div class="outline-box" style="padding:24px;font-size:13px;color:var(--bad);">Could not load: ' + escapeHtml(String(err)) + '</div>';
+        });
+    }
+
+    /* A period still running is not decided yet: a month row runs through its
+       period_end, a trial row up to the day before (its period_end is exclusive). */
+    function decideEnded(r, today) {
+        var end = String(r.period_end || '').slice(0, 10);
+        if (!end) return true;
+        return r.type === 'trial' ? end <= today : end < today;
+    }
+
+    function paintDecide(msg) {
+        var d = _decideData, el = document.getElementById('decide-view');
+        var today = d.today || new Date().toISOString().slice(0, 10);
+        var running = [];
+        ['proposal', 'decide'].forEach(function(k) {
+            d[k] = (d[k] || []).filter(function(r) { if (decideEnded(r, today)) return true; running.push(r); return false; });
+        });
+        d.running = (d.running || []).concat(running);
+        var undecided = [].concat(d.lapsed || [], d.old_cut || [], d.proposal || [], d.decide || []);
+        var dues = undecided.map(function(r) { return r.decision_due; }).filter(Boolean).sort();
+        var soon = undecided.filter(function(r) { return r.days_left !== null && r.days_left !== undefined && r.days_left <= 14; }).length;
+        var h = '<div class="outline-box" style="padding:24px;">';
+        h += '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:6px;">' +
+             '<div style="font-size:13px;font-weight:500;">Decide</div>' +
+             '<div style="font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);">' + undecided.length + ' undecided' +
+             (dues.length ? ' · next decision date ' + escapeHtml(dues[0]) : '') +
+             (soon ? ' · <span style="color:var(--bad);">' + soon + ' within 14 days</span>' : '') +
+             ' · ' + (d.offer_open || []).length + ' offers waiting' +
+             (running.length ? ' · ' + running.length + ' still running' : '') + '</div></div>';
+        h += '<div style="font-size:12.5px;color:var(--faint);max-width:84ch;margin-bottom:14px;line-height:1.5;">Every button first shows the exact mail; nothing is sent until you press Send. ' +
+             'A month with no decision by its date is not bought.</div>';
+        if (msg) h += '<div role="status" style="font-size:13px;margin-bottom:14px;padding:8px 12px;border:1px solid var(--rule-strong);background:var(--paper-soft);">' + escapeHtml(msg) + '</div>';
+        var sections = [
+            ['lapsed', 'Past the decision date', 'Not bought, because nobody decided in time. Send the not-bought mail.'],
+            ['old_cut', 'Cut under the old 12/8/4 steps', 'Restore the full amount first; the row then waits below like any other.'],
+            ['proposal', 'Lower price proposed', 'Under 15 usable hours a week. The offer field holds the v4 step; change it if you like.'],
+            ['decide', 'To decide', 'No lower price proposed.']
+        ];
+        sections.forEach(function(s) {
+            var rows = d[s[0]] || [];
+            if (!rows.length) return;
+            h += '<div style="margin-top:18px;"><div style="font-size:13px;font-weight:500;">' + escapeHtml(s[1]) +
+                 ' <span style="color:var(--faint);font-weight:400;">' + rows.length + '</span></div>' +
+                 '<div style="font-size:12.5px;color:var(--faint);margin:2px 0 8px;">' + escapeHtml(s[2]) + '</div>' +
+                 '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;">';
+            rows.forEach(function(r) { h += decideRowHtml(r, s[0]); });
+            h += '</table></div></div>';
+        });
+        var info = [
+            ['running', 'Still running (decide once the period is over)', function(r) { return (r.type === 'trial' ? 'trial week, ' : '') + 'due ' + (r.decision_due || ''); }],
+            ['offer_open', 'Offer sent, waiting for the participant', function(r) { return 'offer ' + decideMoney(r.currency, r.offer) + ', valid until ' + decideDay(r.valid_until); }],
+            ['held', 'On hold', function(r) { return 'hold ends ' + decideDay(r.hold_ends); }],
+            ['hold_ended', 'Hold ended', function(r) { return 'ended ' + decideDay(r.hold_ends); }],
+            ['bought_unpaid', 'Bought, payment pending (Payouts tab)', function(r) { return 'pay by ' + decideDay(r.pay_due) + (r.overdue ? ' OVERDUE' : ''); }],
+            ['accepted_unpaid', 'Offer accepted, payment pending (Payouts tab)', function(r) { return 'pay by ' + decideDay(r.pay_due) + (r.overdue ? ' OVERDUE' : ''); }],
+            ['not_bought', 'Not bought', function(r) { return r.delete_after ? 'delete after ' + decideDay(r.delete_after) : 'no mail sent'; }]
+        ];
+        info.forEach(function(s) {
+            var rows = d[s[0]] || [];
+            if (!rows.length) return;
+            h += '<details style="margin-top:14px;"><summary style="font-size:13px;cursor:pointer;">' + escapeHtml(s[1]) +
+                 ' <span style="color:var(--faint);">' + rows.length + '</span></summary>' +
+                 '<div style="font-size:12.5px;line-height:1.7;margin-top:6px;font-variant-numeric:tabular-nums;">' +
+                 rows.map(function(r) { return escapeHtml(r.payout_id + '  ' + (r.name || r.participant_id) + '  ' + decidePeriod(r) + '  ' + s[2](r)); }).join('<br>') +
+                 '</div></details>';
+        });
+        if (!undecided.length) h += '<div style="font-size:13px;color:var(--ok);margin-top:12px;">Nothing to decide.</div>';
+        h += '</div>';
+        el.innerHTML = h;
+        wireDecide(el);
+    }
+
+    function decideRowHtml(r, kind) {
+        var cur = r.currency || 'USD', id = escapeHtml(r.payout_id);
+        var has = function(x) { return x !== null && x !== undefined; };
+        var hours = has(r.usable_wk)
+            ? Number(r.usable_wk).toFixed(1) + ' usable h/wk' + (has(r.recorded_wk) ? ' of ' + Number(r.recorded_wk).toFixed(1) : '')
+            : 'not rated yet';
+        var dueCol = has(r.days_left) && r.days_left <= 14 ? 'var(--bad)' : 'var(--muted)';
+        var tags = (r.risk_tags || []).map(function(t) {
+            return ' <span style="font-size:11px;padding:1px 6px;border:1px solid var(--bad);color:var(--bad);border-radius:2px;">' + escapeHtml(t) + '</span>';
+        }).join('');
+        var who = '<div style="font-weight:500;">' + escapeHtml(r.name || r.participant_id) + ' <span style="color:var(--faint);font-weight:400;">' +
+                  escapeHtml(r.participant_id || '') + '</span>' + tags + '</div>' +
+                  (r.work ? '<div style="font-size:12px;color:var(--faint);max-width:52ch;">' + escapeHtml(r.work) + '</div>' : '');
+        var what = '<div>' + escapeHtml(decidePeriod(r)) + (r.type === 'trial' ? ' · trial week' : r.type === 'partial' ? ' · partial month' : '') + '</div>' +
+                   '<div style="color:var(--muted);">' + escapeHtml(decideMoney(cur, r.amount)) + ' · ' + escapeHtml(hours) +
+                   (r.relevance ? ' · relevance ' + escapeHtml(r.relevance) : '') + '</div>';
+        var due = '<div style="color:' + dueCol + ';white-space:nowrap;">' + escapeHtml(r.decision_due || '') +
+                  (has(r.days_left) ? ' (' + r.days_left + ' d)' : '') + '</div>';
+        var b = function(act, label, extra) {
+            return '<button type="button" class="dec-act" data-act="' + act + '" data-id="' + id + '" style="' + DECIDE_BTN + (extra || '') + '">' + label + '</button>';
+        };
+        var acts;
+        if (r.handled_by_mihir) acts = '<span style="color:var(--faint);">You handle this person directly.</span>';
+        else if (kind === 'old_cut') acts = b('restore', 'Restore full amount');
+        else if (kind === 'lapsed') acts = b('not_bought', 'Not bought…', 'color:var(--bad);');
+        else {
+            acts = b('buy', 'Buy full', 'border-color:var(--ink);');
+            if (r.type !== 'trial') {
+                acts += '<span style="display:inline-flex;gap:4px;align-items:center;"><input class="dec-offer" data-id="' + id + '" type="number" min="0.01" step="0.01" value="' +
+                        (has(r.suggest_offer) ? Number(r.suggest_offer).toFixed(2) : '') + '" placeholder="amount" aria-label="Offer amount for ' + id + '" ' +
+                        'style="width:86px;font:inherit;font-size:12.5px;padding:3px 6px;border:1px solid var(--rule-strong);background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums;">' +
+                        b('offer', 'Offer') + '</span>';
+            }
+            acts += b('hold', 'Hold') + b('not_bought', 'Not bought…', 'color:var(--bad);');
+        }
+        return '<tr style="border-top:1px solid var(--rule);vertical-align:top;">' +
+            '<td style="padding:8px 10px 8px 0;min-width:180px;">' + who + '</td>' +
+            '<td style="padding:8px 10px;min-width:200px;">' + what + '</td>' +
+            '<td style="padding:8px 10px;">' + due + '</td>' +
+            '<td style="padding:8px 0 8px 10px;"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;">' + acts + '</div></td></tr>';
+    }
+
+    function wireDecide(el) {
+        el.querySelectorAll('.dec-act').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var id = btn.dataset.id, act = btn.dataset.act;
+                if (act === 'offer') {
+                    var inp = null;
+                    el.querySelectorAll('.dec-offer').forEach(function(x) { if (x.dataset.id === id) inp = x; });
+                    var amt = inp ? parseFloat(inp.value) : NaN;
+                    if (!(amt > 0)) { if (inp) inp.focus(); return; }
+                    decidePreview(id, act, { amount: amt });
+                    return;
+                }
+                if (act === 'not_bought') { askNotBoughtReason(id); return; }
+                decidePreview(id, act, {});
+            });
+        });
+    }
+
+    function decideModal(title, bodyHtml, primaryLabel, onPrimary, opts) {
+        opts = opts || {};
+        var overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(11,16,21,0.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        var modal = document.createElement('div');
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.style.cssText = 'background:var(--paper);color:var(--ink);border:1px solid var(--rule-strong);border-radius:4px;padding:24px;max-width:640px;width:100%;max-height:90vh;overflow:auto;font-variant-numeric:tabular-nums;';
+        modal.innerHTML = '<div style="font-size:14px;font-weight:500;margin-bottom:12px;">' + escapeHtml(title) + '</div>' + bodyHtml +
+            '<div class="dec-modal-err" role="alert" style="display:none;font-size:13px;color:var(--bad);margin-top:12px;"></div>' +
+            '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px;">' +
+            '<button type="button" class="dec-cancel" style="' + DECIDE_BTN + 'padding:7px 16px;">' + (onPrimary ? 'Cancel' : 'Close') + '</button>' +
+            (onPrimary ? '<button type="button" class="dec-primary" style="' + DECIDE_BTN + 'padding:7px 16px;background:var(--ink);color:var(--paper);border-color:var(--ink);"' +
+                         (opts.disabled ? ' disabled' : '') + '>' + escapeHtml(primaryLabel) + '</button>' : '') +
+            '</div>';
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+        var close = function() { if (overlay.parentNode) document.body.removeChild(overlay); };
+        modal.querySelector('.dec-cancel').addEventListener('click', close);
+        overlay.addEventListener('click', function(e) { if (e.target === overlay) close(); });
+        var prim = modal.querySelector('.dec-primary');
+        if (prim) {
+            prim.addEventListener('click', function() {
+                if (prim.disabled) return;
+                prim.disabled = true;
+                prim.textContent = opts.busyLabel || 'Sending…';
+                onPrimary(modal, close, function(err) {
+                    prim.disabled = false;
+                    prim.textContent = primaryLabel;
+                    var e = modal.querySelector('.dec-modal-err');
+                    e.style.display = 'block';
+                    e.textContent = err;
+                });
+            });
+            if (!opts.disabled) prim.focus();
+        }
+        return modal;
+    }
+
+    function askNotBoughtReason(id) {
+        var html = '<div style="font-size:13px;line-height:1.5;margin-bottom:8px;">The mail reads "we are not buying your recordings from …, so no payment is due for them." followed by your line, sent to the participant as written. ' +
+                   'Keep it short and factual.</div>' +
+                   '<textarea class="dec-reason" rows="3" aria-label="Reason for the participant" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;padding:8px;border:1px solid var(--rule-strong);background:var(--paper);color:var(--ink);"></textarea>';
+        var modal = decideModal('Not bought: the line for the mail', html, 'Show the mail', function(m, close, fail) {
+            var reason = m.querySelector('.dec-reason').value.trim();
+            if (!reason) { fail('Write the line for the mail first.'); return; }
+            close();
+            decidePreview(id, 'not_bought', { reason: reason });
+        }, { busyLabel: 'Loading…' });
+        modal.querySelector('.dec-reason').focus();
+    }
+
+    function decideFacts(act, r) {
+        var f = [];
+        if (r.period) f.push('Period: ' + r.period);
+        if (act === 'buy') {
+            f.push('Amount: ' + (r.amount || ''));
+            if (r.pay_by) f.push('Pay by: ' + decideDay(r.pay_by) + ' (it then shows in Payouts)');
+            if (r.withdraws_offer) f.push('This withdraws the open offer.');
+        }
+        if (act === 'offer') {
+            f.push('Offer: ' + r.offer + ' instead of ' + r.full_amount);
+            f.push('Valid until ' + decideDay(r.valid_until) + '. Not accepted: on hold, at most until ' + decideDay(r.hold_ends) + '.');
+        }
+        if (act === 'hold') f.push('On hold until ' + decideDay(r.hold_ends));
+        if (act === 'not_bought') f.push('Deleted after ' + decideDay(r.delete_after));
+        if (act === 'restore') {
+            f.push('Amount: ' + r.cut_amount + ' back to ' + r.restored_amount);
+            f.push('v4 step: ' + r.v4_step + ' (proposal ' + r.proposal + ')');
+        }
+        return f;
+    }
+
+    function decidePreview(id, act, extra) {
+        var body = Object.assign({ payout_id: id, action: act }, extra || {});
+        priceApi('price-action', body).then(function(res) {
+            if (res.error) {
+                decideModal(DECIDE_TITLES[act], '<div style="font-size:13px;color:var(--bad);">' + escapeHtml(res.error) + '</div>', null, null);
+                return;
+            }
+            var mail = res.mail_text || (res.mail && typeof res.mail === 'object' ? res.mail : null);
+            var html = '<div style="font-size:13px;line-height:1.6;margin-bottom:12px;">' + decideFacts(act, res).map(escapeHtml).join('<br>') + '</div>';
+            if (res.blocked) html += '<div style="font-size:13px;color:var(--warn);margin-bottom:12px;">' + escapeHtml(res.blocked) + '</div>';
+            if (mail) {
+                html += '<div style="font-size:12px;color:var(--faint);">To ' + escapeHtml(mail.to || '(no address on file)') + '</div>' +
+                        '<div style="font-size:13px;font-weight:500;margin:2px 0 8px;">' + escapeHtml(mail.subject) + '</div>' +
+                        '<pre style="white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.5;margin:0;padding:12px;border:1px solid var(--rule);background:var(--paper-soft);">' + escapeHtml(mail.text) + '</pre>';
+            } else if (act === 'restore') {
+                html += '<div style="font-size:13px;color:var(--muted);">No mail. The row gets its full amount back and the v4 step becomes a proposal you decide on next.</div>';
+            }
+            var needsTick = act === 'not_bought' && !res.blocked;
+            if (needsTick) {
+                html += '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:12px;cursor:pointer;"><input type="checkbox" class="dec-tick" style="margin-top:3px;"> ' +
+                        '<span>The recordings are deleted after ' + escapeHtml(decideDay(res.delete_after)) + ', 30 days after this mail, unless the participant questions it before then. There are no backups.</span></label>';
+            }
+            var send = res.blocked ? null : function(m, close, fail) {
+                priceApi('price-action', Object.assign({}, body, { send: true }, act === 'not_bought' ? { confirm: id } : {})).then(function(out) {
+                    if (out.error) { fail(out.error); return; }
+                    close();
+                    renderDecideTab(DECIDE_DONE[act] + ' ' + id + (res.participant_id ? ' (' + res.participant_id + ')' : '') + '.');
+                    fetchDecideBadge();
+                }).catch(function(err) { fail(String(err)); });
+            };
+            var modal = decideModal(DECIDE_TITLES[act], html, DECIDE_SEND[act], send, { disabled: needsTick });
+            if (needsTick) {
+                var tick = modal.querySelector('.dec-tick'), prim = modal.querySelector('.dec-primary');
+                tick.addEventListener('change', function() { prim.disabled = !tick.checked; });
+            }
+        }).catch(function(err) {
+            decideModal(DECIDE_TITLES[act], '<div style="font-size:13px;color:var(--bad);">' + escapeHtml(String(err)) + '</div>', null, null);
+        });
     }
 
     function updateTabBadges() {
@@ -5097,6 +5442,8 @@
         document.getElementById('participants-view').style.display = 'none';
         document.getElementById('tab-participants').style.display = 'none';
         document.getElementById('tab-payouts').style.display = 'none';
+        var tdeHide = document.getElementById('tab-decide'); if (tdeHide) tdeHide.style.display = 'none';
+        var vdeHide = document.getElementById('decide-view'); if (vdeHide) vdeHide.style.display = 'none';
         document.getElementById('payouts-view').style.display = 'none';
         document.getElementById('tab-review').style.display = 'none';
         document.getElementById('review-view').style.display = 'none';
@@ -5208,6 +5555,7 @@
             var tfcShow = document.getElementById('tab-forecast'); if (tfcShow) tfcShow.style.display = _isAdmin ? 'inline' : 'none';
             document.getElementById('tab-participants').style.display = _isAdmin ? 'inline' : 'none';
             document.getElementById('tab-payouts').style.display = _isAdmin ? 'inline' : 'none';
+            var tdeShow = document.getElementById('tab-decide'); if (tdeShow) tdeShow.style.display = _isAdmin ? 'inline' : 'none';
 
             /* Load badge counts in background */
             if (_isAdmin) {
