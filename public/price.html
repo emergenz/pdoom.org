@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07130e">
+<title>Our offer · crowd-cast</title>
+<link rel="icon" type="image/png" sizes="128x128" href="/favicon.png">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/pdoom-form.css">
+<style>
+  .offer { max-width: 62ch; margin: 0 0 20px; }
+  .offer .amount { font-size: 28px; font-weight: 700; margin: 6px 0 2px; }
+  .offer .meta { opacity: .75; font-size: 14px; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <a class="header-brand" href="/" aria-label="p(doom) home">
+    <span class="pdoom-brand">
+      <img src="/assets/pdoom-mark.webp" srcset="/assets/pdoom-mark-128.webp 128w, /assets/pdoom-mark-256.webp 256w, /assets/pdoom-mark.webp 512w" sizes="38px" alt="" aria-hidden="true" width="512" height="512" decoding="async">
+      <span>p(doom)</span>
+    </span>
+  </a>
+  <nav class="desktop-nav" aria-label="Primary navigation"></nav>
+  <div class="header-actions"></div>
+</header>
+<main class="shell">
+  <div id="root">
+    <h1 id="title">Our offer</h1>
+    <div class="prose"><p class="sub" id="sub">Loading&hellip;</p></div>
+    <div class="err" id="err"></div>
+    <!-- Agreement v4, "Lower price": the offer from the email, accepted with one click. Nothing is
+         accepted by opening the page; only the button does it (POST /price-accept). -->
+    <form id="form" novalidate style="display:none;">
+      <div class="offer prose">
+        <p id="period-line"></p>
+        <p class="amount" id="amount"></p>
+        <p class="meta" id="valid"></p>
+      </div>
+      <p class="prose" style="max-width:62ch;">If you accept, p(doom) buys these recordings at this price under your Data Purchase and Participation Agreement and pays it within 30 days.</p>
+      <button type="submit" id="submit" class="button button--primary">
+        <span id="submit-label">Accept this price</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+    <div class="done" id="done" style="display:none;"><h2 id="done-title"></h2><p id="done-msg"></p></div>
+  </div>
+</main>
+<script>
+(function () {
+  var API = 'https://ob3iugfiy2.execute-api.us-east-1.amazonaws.com/v1';
+  var id='', token='';
+  try { var q=new URLSearchParams(window.location.search); id=q.get('id')||''; token=q.get('token')||''; } catch(e) {}
+  var sub=document.getElementById('sub'), err=document.getElementById('err'), form=document.getElementById('form');
+  function fail(m) { err.style.display='block'; err.textContent=m; }
+  function showDone(t,m) { form.style.display='none'; sub.textContent=''; document.getElementById('done').style.display=''; document.getElementById('done-title').textContent=t; document.getElementById('done-msg').textContent=m; }
+  function money(cur, n) { var v=Number(n).toFixed(2); return cur==='EUR' ? '€'+v : (cur==='USD' ? '$'+v : v+' '+cur); }
+  function day(iso) { try { return new Date(iso).toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }); } catch(e) { return String(iso||'').slice(0,10); } }
+  if (!id || !token) { sub.textContent=''; fail('This page needs your personal link. Please use the link we emailed you.'); return; }
+  fetch(API+'/price-info?id='+encodeURIComponent(id)+'&token='+encodeURIComponent(token))
+    .then(function(r) { return r.json().then(function(d) { return { ok:r.ok, d:d }; }); })
+    .then(function(res) {
+      if (!res.ok) { sub.textContent=''; fail(res.d && res.d.error ? res.d.error : 'This link is not valid.'); return; }
+      var d=res.d, period=(d.period_start||'')+' to '+(d.period_end||'');
+      if (d.state==='accepted') { showDone('Accepted.', 'You accepted '+money(d.currency, d.offer_amount)+' for your recordings from '+period+'. We pay it within 30 days of your acceptance.'); return; }
+      if (d.state!=='open') { showDone('This offer has expired.', 'It was valid until '+day(d.valid_until)+'. Your recordings are on hold for now. If you have a question, reply to the email.'); return; }
+      sub.textContent='';
+      document.getElementById('period-line').textContent='For your recordings from '+period+':';
+      document.getElementById('amount').textContent=money(d.currency, d.offer_amount);
+      document.getElementById('valid').textContent='Valid until '+day(d.valid_until)+'.';
+      form.style.display='';
+    })
+    .catch(function() { sub.textContent=''; fail('Could not load the offer. Please try again in a moment.'); });
+  form.addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var b=document.getElementById('submit'); b.disabled=true; err.style.display='none';
+    fetch(API+'/price-accept', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id:id, token:token }) })
+      .then(function(r) { return r.json().then(function(d) { return { ok:r.ok, d:d }; }); })
+      .then(function(res) {
+        if (!res.ok) { b.disabled=false; fail(res.d && res.d.error ? res.d.error : 'Something went wrong. Please try again.'); return; }
+        showDone('Accepted.', 'Thank you. We pay '+money(res.d.currency, res.d.amount)+' within 30 days.');
+      })
+      .catch(function() { b.disabled=false; fail('Something went wrong. Please try again.'); });
+  });
+})();
+</script>
+</body>
+</html>

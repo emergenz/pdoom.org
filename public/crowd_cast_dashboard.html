@@ -4997,11 +4997,14 @@
 
             /* Legal terms version (separate from the comp tier above: accepting terms never changes pay) */
             /* LATEST = what new signups and fresh links get; MIN = what payouts require (see TERMS_MIN_VERSION in the lambda) */
-            var TERMS_CURRENT = 'v2026-10-13', TERMS_MIN = 'v2026-09-28';
+            /* v2026-12-01 = agreement v4 (2026-12-02). terms_withdrawn_at: accepted, then withdrew under
+               "Right of withdrawal", so the earlier version applies again (cc_166). */
+            var TERMS_CURRENT = 'v2026-12-01', TERMS_MIN = 'v2026-09-28';
             var tv = p.terms_version || p.agreement_version || '';
             var termsStatus, termsColor;
-            if (tv === TERMS_CURRENT) { termsStatus = TERMS_CURRENT + ' accepted' + (p.terms_accepted_at ? ' ' + p.terms_accepted_at.slice(0, 10) : ''); termsColor = 'var(--ok)'; }
-            else if (tv && tv >= TERMS_MIN && !p.terms_pending) { termsStatus = tv + ' accepted (October paid; November on needs ' + TERMS_CURRENT + ')'; termsColor = 'var(--warn)'; }
+            if (tv >= TERMS_CURRENT && p.terms_withdrawn_at) { termsStatus = tv + ' accepted, withdrawn ' + String(p.terms_withdrawn_at).slice(0, 10) + ' (earlier version applies)'; termsColor = 'var(--warn)'; }
+            else if (tv === TERMS_CURRENT) { termsStatus = TERMS_CURRENT + ' accepted' + (p.terms_accepted_at ? ' ' + p.terms_accepted_at.slice(0, 10) : ''); termsColor = 'var(--ok)'; }
+            else if (tv && tv >= TERMS_MIN && !p.terms_pending) { termsStatus = tv + ' accepted (new agreement ' + TERMS_CURRENT + ' not accepted)'; termsColor = 'var(--warn)'; }
             else if (p.terms_pending) { termsStatus = 'link issued, awaiting acceptance (on ' + (tv || 'v1') + ')'; termsColor = 'var(--warn)'; }
             else { termsStatus = 'on ' + (tv || 'v1') + ', not issued yet'; termsColor = 'var(--faint)'; }
             html += '<div style="background:var(--paper-soft);padding:0 20px 16px;">';
