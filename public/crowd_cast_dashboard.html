@@ -951,6 +951,7 @@
             <div id="dashboard-tabs" style="display:none;">
                 <span class="tab-btn active" id="tab-my" onclick="switchTab('my')" style="color:var(--ink);border-bottom:2px solid var(--ink);">My overview</span>
                 <span class="tab-btn" id="tab-all" onclick="switchTab('all')" style="color:var(--muted);border-bottom:2px solid transparent;">All users</span>
+                <span class="tab-btn" id="tab-mails" onclick="switchTab('mails')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Mails</span>
                 <span class="tab-btn" id="tab-review" onclick="switchTab('review')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Review</span>
                 <span class="tab-btn" id="tab-nudges" onclick="switchTab('nudges')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Nudges</span>
                 <span class="tab-btn" id="tab-followups" onclick="switchTab('followups')" style="display:none;color:var(--muted);border-bottom:2px solid transparent;">Follow-ups</span>
@@ -1114,6 +1115,8 @@
             <div id="payouts-view" style="display:none;"></div>
             <!-- Agreement v4: decide each month (buy, offer, hold, not bought) before it reaches Payouts (admin only) -->
             <div id="decide-view" style="display:none;"></div>
+            <!-- Mail desk: Claude's drafts, sent only on Mihir's tap (admin only) -->
+            <div id="mails-view" style="display:none;"></div>
             <!-- Applicant review "Tinder" queue (admin only) -->
             <div id="review-view" style="display:none;"></div>
             <!-- Participant recording-health nudges "Tinder" queue (admin only) -->
@@ -2701,6 +2704,8 @@
         payEl.style.display = tab === 'payouts' ? 'block' : 'none';
         var decEl = document.getElementById('decide-view');
         if (decEl) decEl.style.display = tab === 'decide' ? 'block' : 'none';
+        var mailsEl = document.getElementById('mails-view');
+        if (mailsEl) mailsEl.style.display = tab === 'mails' ? 'block' : 'none';
         revEl.style.display = tab === 'review' ? 'block' : 'none';
         nudgeEl.style.display = tab === 'nudges' ? 'block' : 'none';
         if (followEl) followEl.style.display = tab === 'followups' ? 'block' : 'none';
@@ -2761,10 +2766,22 @@
             decTab.style.borderBottomColor = tab === 'decide' ? 'var(--ink)' : 'transparent';
             decTab.style.color = tab === 'decide' ? 'var(--ink)' : 'var(--muted)';
         }
+        var mailsTab = document.getElementById('tab-mails');
+        if (mailsTab) {
+            mailsTab.style.borderBottomColor = tab === 'mails' ? 'var(--ink)' : 'transparent';
+            mailsTab.style.color = tab === 'mails' ? 'var(--ink)' : 'var(--muted)';
+            mailsBadge();
+        }
+        /* #mails opens the Mails tab directly (a bookmark on the phone). */
+        try {
+            if (tab === 'mails') { if (location.hash !== '#mails') history.replaceState(null, '', '#mails'); }
+            else if (location.hash === '#mails' && !_mailsStartHash) history.replaceState(null, '', location.pathname + location.search);
+        } catch (e) {}
         if (tab === 'my') renderMyOverview();
         if (tab === 'participants') renderParticipantsView();
         if (tab === 'payouts') renderPayoutsView();
         if (tab === 'decide') renderDecideTab();
+        if (tab === 'mails') renderMailsTab();
         if (tab === 'review') renderReviewTab();
         if (tab === 'nudges') renderNudgesTab();
         if (tab === 'followups') renderFollowupsTab();
@@ -4523,6 +4540,9 @@
 
         // Fetch participant recording-health nudge queue count
         fetchNudgeBadge();
+
+        // Mails waiting on Mihir (mail desk)
+        fetchMailsBadge();
     }
 
     /* ---------- Decide tab (agreement v4) ----------
@@ -5616,6 +5636,7 @@
             document.getElementById('tab-participants').style.display = _isAdmin ? 'inline' : 'none';
             document.getElementById('tab-payouts').style.display = _isAdmin ? 'inline' : 'none';
             var tdeShow = document.getElementById('tab-decide'); if (tdeShow) tdeShow.style.display = _isAdmin ? 'inline' : 'none';
+            var tmlShow = document.getElementById('tab-mails'); if (tmlShow) tmlShow.style.display = _isAdmin ? 'inline' : 'none';
 
             /* Load badge counts in background */
             if (_isAdmin) {
@@ -5627,7 +5648,9 @@
             document.getElementById('dashboard-tabs').style.display = 'block';
             await fullMeta;
             if (window._lastMeta) render(window._lastMeta);
-            switchTab('my');
+            var startMails = _isAdmin && _mailsStartHash;
+            _mailsStartHash = false;
+            switchTab(startMails ? 'mails' : 'my');
         } catch (err) {
             console.warn('Auth fetch failed:', err);
         }
@@ -7320,6 +7343,531 @@
             loadPublicMeta();
         }
     }
+
+    /* =================================================================
+       Mails tab (PDOOM-1875): the mail desk. Claude reads the inbox a few times
+       a day and queues drafts; Mihir sends, edits, skips or answers here, on his
+       phone or laptop. Nothing goes out without Send, tapped twice (the first tap
+       arms it). A note or an answer goes back to Claude for the next mail run.
+       Server: onboard Lambda src/desk.ts, GET /desk/items, POST /desk/decide.
+       ================================================================= */
+    var _mailsStartHash = location.hash === '#mails';
+    var _mailsItems = null, _mailsNow = null, _mailsSeq = 0, _mailsError = null;
+    var _mailsEdits = {};                       // id -> {text, base}: unsaved draft edits, kept across reloads
+    var _mailsNoteOpen = {}, _mailsNoteText = {}, _mailsFree = {}, _mailsPick = {};
+    var _mailsBusy = {}, _mailsMsg = {}, _mailsOpen = {}, _mailsExpand = {};
+    var _mailsDone = [];                        // recent results in this session, newest first
+    var _mailsArmed = null;
+    try { _mailsEdits = JSON.parse(localStorage.getItem('cc_mails_edits') || '{}') || {}; } catch (e) { _mailsEdits = {}; }
+
+    var MAILS_GROUPS = [
+        { key: 'stuck', title: 'Check Gmail', hint: 'Gmail did not confirm these. Look in Sent, then say what happened.' },
+        { key: 'you', title: 'Needs you', hint: 'A decision or a judgment call. Answer Claude, or send the reply as it stands.' },
+        { key: 'draft', title: 'Ready to send', hint: '' },
+        { key: 'noreply', title: 'No reply needed', hint: '' },
+        { key: 'claude', title: 'Back with Claude', hint: 'Your notes and answers. Claude picks them up on the next mail run.' }
+    ];
+
+    (function() {
+        var st = document.createElement('style');
+        st.textContent = [
+            '#mails-view{max-width:760px}',
+            '.ml-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0 0 18px}',
+            '.ml-title{font-size:22px;font-weight:600;letter-spacing:-.01em}',
+            '.ml-count{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}',
+            '.ml-link{margin-left:auto;font:inherit;font-size:14px;background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0}',
+            '.ml-recent{margin:0 0 18px;display:grid;gap:6px}',
+            '.ml-sec{margin:0 0 28px}',
+            '.ml-sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px;min-height:32px}',
+            '.ml-sec-head h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}',
+            '.ml-n{font-variant-numeric:tabular-nums;color:var(--faint);margin-left:6px}',
+            '.ml-hint{font-size:13px;color:var(--faint);margin:0 0 10px;max-width:60ch}',
+            '.ml-card{border:1px solid var(--rule);background:var(--surface);border-radius:6px;padding:16px;margin:0 0 12px}',
+            '.ml-top{display:flex;align-items:baseline;gap:10px}',
+            '.ml-who{font-weight:600;font-size:15.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+            '.ml-age{margin-left:auto;font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums;flex:none}',
+            '.ml-addr{font-size:12.5px;color:var(--faint);overflow-wrap:anywhere}',
+            '.ml-subj{margin-top:6px;font-size:14.5px;overflow-wrap:anywhere}',
+            '.ml-sum{font-size:13.5px;color:var(--muted);margin-top:2px}',
+            '.ml-flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}',
+            '.ml-flag{font-size:12px;line-height:1.4;padding:2px 8px;border-radius:999px;background:var(--paper-soft);color:var(--ink)}',
+            '.ml-flag.warn{background:var(--warn-bg);color:var(--warn)}',
+            '.ml-alert{margin-top:10px;padding:9px 11px;border-radius:4px;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}',
+            '.ml-alert.bad{background:var(--bad-bg);color:var(--bad)}',
+            '.ml-alert.warn{background:var(--warn-bg);color:var(--warn)}',
+            '.ml-alert.ok{background:var(--ok-bg);color:var(--ok)}',
+            'details.ml-more{margin-top:12px;border-top:1px solid var(--rule);padding-top:4px}',
+            'details.ml-more>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:8px 0}',
+            '.ml-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55;margin:2px 0 6px}',
+            '.ml-ctx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:1.55;background:var(--paper-soft);padding:10px 12px;border-radius:4px;margin:12px 0 0}',
+            '.ml-label{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:16px 0 6px}',
+            '.ml-quiz{margin-top:14px;padding:12px;border:1px solid var(--rule-strong);border-radius:6px;background:var(--paper)}',
+            '.ml-q{font-weight:600;font-size:15px;line-height:1.45;margin-bottom:10px}',
+            '.ml-opts{display:grid;gap:8px}',
+            '.ml-opt{display:flex;gap:10px;align-items:flex-start;text-align:left;font:inherit;font-size:14.5px;line-height:1.4;padding:11px 12px;min-height:44px;border:1px solid var(--rule-strong);border-radius:5px;background:var(--paper);color:var(--ink);cursor:pointer;width:100%}',
+            '.ml-opt[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}',
+            '.ml-optn{font-family:var(--mono);font-size:12.5px;opacity:.7;flex:none;padding-top:1px}',
+            'textarea.ml-ta{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.5;padding:10px 12px;border:1px solid var(--rule-strong);border-radius:5px;background:var(--paper);color:var(--ink);resize:vertical;min-height:120px}',
+            'textarea.ml-ta.small{min-height:64px;margin-top:8px}',
+            'textarea.ml-ta:focus{outline:2px solid var(--ink);outline-offset:1px}',
+            '.ml-actions{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;margin-top:10px}',
+            '.ml-actions.two{grid-template-columns:1fr 1fr}',
+            '.ml-actions.one{grid-template-columns:1fr}',
+            '.ml-btn{min-height:44px;font:inherit;font-size:14.5px;font-weight:500;padding:0 12px;border:1px solid var(--rule-strong);border-radius:5px;background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap}',
+            '.ml-btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}',
+            '.ml-btn.armed{background:var(--warn);border-color:var(--warn);color:#fff}',
+            '.ml-btn:disabled{opacity:.45;cursor:progress}',
+            '#mails-view button,#mails-view summary{-webkit-tap-highlight-color:transparent}',
+            '.ml-btn:active:not(:disabled),.ml-opt:active{filter:brightness(.93)}',
+            '.ml-btn:focus-visible,.ml-opt:focus-visible,.ml-link:focus-visible,details.ml-more>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}',
+            '.ml-sub{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}',
+            '.ml-sub:empty{display:none}',
+            '.ml-sub .ml-link{margin:0;padding:6px 0;font-size:13px}',
+            '.ml-rows{border-top:1px solid var(--rule)}',
+            '.ml-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}',
+            '.ml-row-main{flex:1;min-width:0}',
+            '.ml-row .ml-btn{min-height:40px;padding:0 14px}',
+            '.ml-row-acts{display:flex;gap:8px;flex:none}',
+            '.ml-empty{padding:28px 0;color:var(--muted);font-size:15px}',
+            '@media (min-width:700px){.ml-card{padding:18px 20px}.ml-actions{grid-template-columns:repeat(4,auto);justify-content:start}.ml-actions.two{grid-template-columns:repeat(2,auto)}.ml-actions.one{grid-template-columns:auto}.ml-btn{padding:0 18px}.ml-btn.primary{min-width:150px}}',
+            '@media (prefers-reduced-motion:no-preference){.ml-btn,.ml-opt{transition:background-color .15s,border-color .15s,color .15s}}'
+        ].join('\n');
+        document.head.appendChild(st);
+    })();
+
+    function mailsApi(path, body) {
+        var init = { method: body ? 'POST' : 'GET', headers: { 'Authorization': 'Bearer ' + _authToken } };
+        if (body) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+        return fetch(ONBOARD_API + path, init).then(function(r) {
+            return r.json().catch(function() { return {}; }).then(function(d) { return { ok: r.ok, status: r.status, data: d || {} }; });
+        });
+    }
+
+    function mailsGroup(it) {
+        if (it.status === 'sending') return 'stuck';
+        if (it.status === 'changes_requested' || it.status === 'answered') return 'claude';
+        if (it.category === 'no_reply') return 'noreply';
+        if (it.category === 'needs_you' || (it.options && it.options.length)) return 'you';
+        return 'draft';
+    }
+    function mailsWaiting(list) {
+        return (list || []).filter(function(it) { var g = mailsGroup(it); return g === 'stuck' || g === 'you' || g === 'draft'; }).length;
+    }
+    function mailsFind(id) { return (_mailsItems || []).filter(function(x) { return x.id === id; })[0]; }
+    function mailsWho(to) {
+        var s = String(to || ''), m = s.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+        return m ? { name: m[1].trim(), addr: m[2].trim() } : { name: '', addr: s.trim() };
+    }
+    function mailsAge(iso) {
+        var t = Date.parse(iso || ''); if (!t) return '';
+        var now = _mailsNow ? Date.parse(_mailsNow) : Date.now();
+        var m = Math.max(0, Math.round((now - t) / 60000));
+        if (m < 60) return m + 'm';
+        var h = Math.round(m / 60);
+        return h < 48 ? h + 'h' : Math.round(h / 24) + 'd';
+    }
+    function mailsText(it) {
+        var e = _mailsEdits[it.id];
+        return e ? e.text : (it.draft || '');
+    }
+    function mailsSaveEdits() { try { localStorage.setItem('cc_mails_edits', JSON.stringify(_mailsEdits)); } catch (e) {} }
+    function mailsSetEdit(id, text) {
+        var it = mailsFind(id); if (!it) return;
+        var base = _mailsEdits[id] ? _mailsEdits[id].base : (it.draft || '');
+        if (text === (it.draft || '') && base === (it.draft || '')) delete _mailsEdits[id];
+        else _mailsEdits[id] = { text: text, base: base };
+        mailsSaveEdits();
+    }
+    function mailsForget(id, keepItem) {
+        delete _mailsEdits[id]; mailsSaveEdits();
+        delete _mailsNoteOpen[id]; delete _mailsNoteText[id]; delete _mailsFree[id]; delete _mailsPick[id];
+        delete _mailsMsg[id]; delete _mailsExpand[id];
+        if (!keepItem && _mailsItems) _mailsItems = _mailsItems.filter(function(x) { return x.id !== id; });
+    }
+    function mailsGrow(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+
+    function mailsBadge() {
+        var tab = document.getElementById('tab-mails');
+        if (!tab || !_mailsItems) return;
+        var n = mailsWaiting(_mailsItems);
+        tab.textContent = n > 0 ? 'Mails (' + n + ')' : 'Mails';
+        if (_activeTab !== 'mails') tab.style.color = n > 0 ? 'var(--warn)' : 'var(--muted)';
+    }
+    function fetchMailsBadge() {
+        mailsApi('/desk/items').then(function(r) {
+            if (!r.ok || _activeTab === 'mails') return;
+            _mailsItems = r.data.items || []; _mailsNow = r.data.now || null;
+            mailsBadge();
+        }).catch(function() {});
+    }
+
+    function renderMailsTab() {
+        if (!_isAdmin) return;
+        var el = document.getElementById('mails-view');
+        if (!el) return;
+        mailsBind(el);
+        if (_mailsItems) mailsRender(); else el.innerHTML = '<div class="ml-empty">Loading mails&hellip;</div>';
+        mailsLoad();
+    }
+    function mailsLoad() {
+        var seq = ++_mailsSeq;
+        return mailsApi('/desk/items').then(function(r) {
+            if (seq !== _mailsSeq) return;
+            if (!r.ok) {
+                _mailsError = r.status === 401 ? 'Signed out. Sign in again to see the mails.' : (r.data.error || 'Could not load the mails (HTTP ' + r.status + ').');
+            } else {
+                _mailsError = null;
+                _mailsItems = r.data.items || []; _mailsNow = r.data.now || null;
+                var ids = {}; _mailsItems.forEach(function(x) { ids[x.id] = 1; });
+                Object.keys(_mailsEdits).forEach(function(k) { if (!ids[k]) delete _mailsEdits[k]; });
+                mailsSaveEdits();
+            }
+            mailsRender(); mailsBadge();
+        }).catch(function(e) {
+            if (seq !== _mailsSeq) return;
+            _mailsError = 'Could not reach the server (' + (e && e.message || e) + ').';
+            mailsRender();
+        });
+    }
+
+    /* Back on the phone after a while: show what the latest mail run queued. */
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && _isAdmin && _activeTab === 'mails') mailsLoad();
+    });
+
+    function mailsSort(a, b) {
+        return ((a.later_at ? 1 : 0) - (b.later_at ? 1 : 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    }
+
+    function mailsRender() {
+        var el = document.getElementById('mails-view');
+        if (!el) return;
+        mailsDisarm();
+        // Keep the caret where it was: a reload must not close the phone keyboard mid-sentence.
+        var ae = document.activeElement, keep = null;
+        if (ae && el.contains(ae) && ae.tagName === 'TEXTAREA') {
+            var c = ae.closest('[data-id]');
+            if (c) keep = { id: c.getAttribute('data-id'), role: ae.getAttribute('data-role'), s: ae.selectionStart, e: ae.selectionEnd };
+        }
+        var h = '';
+        if (!_mailsItems) {
+            h = '<div class="ml-empty">' + escapeHtml(_mailsError || 'Loading mails...') + (_mailsError ? ' <button type="button" class="ml-link" data-act="reload">Try again</button>' : '') + '</div>';
+            el.innerHTML = h;
+            return;
+        }
+        var groups = {};
+        _mailsItems.forEach(function(it) { var g = mailsGroup(it); (groups[g] = groups[g] || []).push(it); });
+        var waiting = mailsWaiting(_mailsItems);
+        h += '<div class="ml-head"><h2 class="ml-title">Mails</h2><span class="ml-count">' +
+             (waiting ? waiting + ' waiting on you' : 'Nothing waiting on you') + '</span>' +
+             '<button type="button" class="ml-link" data-act="reload">Reload</button></div>';
+        if (_mailsError) h += '<div class="ml-alert bad" style="margin:0 0 14px;">' + escapeHtml(_mailsError) + '</div>';
+        if (_mailsDone.length) {
+            h += '<div class="ml-recent">';
+            _mailsDone.slice(0, 3).forEach(function(d) {
+                h += '<div class="ml-alert ' + (d.warn ? 'warn' : 'ok') + '" style="margin:0;">' + escapeHtml(d.warn || d.text) + '</div>';
+            });
+            h += '</div>';
+        }
+        MAILS_GROUPS.forEach(function(g) {
+            var list = (groups[g.key] || []).sort(mailsSort);
+            if (!list.length) return;
+            h += '<section class="ml-sec"><div class="ml-sec-head"><h3>' + g.title + '<span class="ml-n">' + list.length + '</span></h3>';
+            if (g.key === 'noreply' && list.length > 1) h += '<button type="button" class="ml-btn" data-act="all-done">Mark all done</button>';
+            h += '</div>';
+            if (g.hint) h += '<p class="ml-hint">' + g.hint + '</p>';
+            if (g.key === 'noreply') {
+                h += '<div class="ml-rows">';
+                list.forEach(function(it) { h += _mailsExpand[it.id] ? mailsCard(it, 'draft') : mailsRow(it); });
+                h += '</div>';
+            } else if (g.key === 'claude') {
+                h += '<details class="ml-more" data-k="sec:claude"' + (_mailsOpen['sec:claude'] ? ' open' : '') + '><summary>Show ' + list.length + '</summary>';
+                list.forEach(function(it) { h += mailsCard(it, g.key); });
+                h += '</details>';
+            } else {
+                list.forEach(function(it) { h += mailsCard(it, g.key); });
+            }
+            h += '</section>';
+        });
+        if (!_mailsItems.length) h += '<div class="ml-empty">Inbox clear. New mail shows up here after Claude\'s next run.</div>';
+        el.innerHTML = h;
+        Array.prototype.forEach.call(el.querySelectorAll('textarea.ml-ta'), mailsGrow);
+        if (keep) {
+            var t = el.querySelector('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(keep.id) : keep.id) + '"] textarea[data-role="' + keep.role + '"]');
+            if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(keep.s, keep.e); } catch (e) {} }
+        }
+    }
+
+    function mailsRow(it) {
+        var who = mailsWho(it.to), id = escapeHtml(it.id), busy = !!_mailsBusy[it.id];
+        var h = '<div class="ml-row" data-id="' + id + '"><div class="ml-row-main">' +
+                '<div class="ml-top"><span class="ml-who">' + escapeHtml(who.name || who.addr) + '</span><span class="ml-age">' + mailsAge(it.created_at) + '</span></div>' +
+                '<div class="ml-sum">' + escapeHtml(it.summary || it.subject || '') + '</div>';
+        if (_mailsMsg[it.id]) h += '<div class="ml-alert ' + _mailsMsg[it.id].kind + '">' + escapeHtml(_mailsMsg[it.id].text) + '</div>';
+        h += '</div><div class="ml-row-acts">' +
+             '<button type="button" class="ml-btn" data-act="open"' + (busy ? ' disabled' : '') + '>Open</button>' +
+             '<button type="button" class="ml-btn" data-act="done"' + (busy ? ' disabled' : '') + '>Done</button></div></div>';
+        return h;
+    }
+
+    function mailsCard(it, g) {
+        var who = mailsWho(it.to), id = it.id, busy = !!_mailsBusy[id], dis = busy ? ' disabled' : '';
+        var h = '<article class="ml-card" data-id="' + escapeHtml(id) + '">';
+        h += '<div class="ml-top"><span class="ml-who">' + escapeHtml(who.name || who.addr) + '</span><span class="ml-age">' + mailsAge(it.created_at) + '</span></div>';
+        if (who.name) h += '<div class="ml-addr">' + escapeHtml(who.addr) + '</div>';
+        h += '<div class="ml-subj">' + escapeHtml(it.subject || '') + '</div>';
+        if (it.summary) h += '<div class="ml-sum">' + escapeHtml(it.summary) + '</div>';
+
+        var flags = [];
+        if (it.new_thread) flags.push(['', 'New mail, not a reply' + (it.participant_id ? ' · ' + it.participant_id : '')]);
+        if (it.applicant_reject) flags.push(['warn', 'Send also rejects the applicant']);
+        if (it.case_ask) flags.push(['warn', 'Send also opens the review question; the reply date is filled in']);
+        if (it.nudge) flags.push(['', 'Send also marks the nudge sent']);
+        if (it.edited_by_mihir) flags.push(['', 'Your edit']);
+        if (it.newer_message) flags.push(['warn', 'They wrote again since']);
+        if (it.later_at) flags.push(['', 'Put back for later']);
+        if (flags.length) h += '<div class="ml-flags">' + flags.map(function(f) { return '<span class="ml-flag ' + f[0] + '">' + escapeHtml(f[1]) + '</span>'; }).join('') + '</div>';
+
+        if (g === 'stuck') {
+            h += '<div class="ml-alert bad">' + escapeHtml(it.send_error || 'Sending did not finish.') + '</div>';
+        } else if (it.send_error) {
+            h += '<div class="ml-alert bad">Not sent: ' + escapeHtml(it.send_error) + '</div>';
+        }
+
+        if (it.their_text) {
+            var k = 'their:' + id, openTheir = _mailsOpen[k] !== undefined ? _mailsOpen[k] : (g !== 'claude' && String(it.their_text).length < 600);
+            h += '<details class="ml-more" data-k="' + escapeHtml(k) + '"' + (openTheir ? ' open' : '') + '><summary>Their message</summary><div class="ml-text">' + escapeHtml(it.their_text) + '</div></details>';
+        }
+        if (it.context) {
+            if (g === 'you') h += '<div class="ml-ctx">' + escapeHtml(it.context) + '</div>';
+            else {
+                var kc = 'ctx:' + id;
+                h += '<details class="ml-more" data-k="' + escapeHtml(kc) + '"' + (_mailsOpen[kc] ? ' open' : '') + '><summary>Claude\'s notes</summary><div class="ml-text">' + escapeHtml(it.context) + '</div></details>';
+            }
+        }
+        if (it.history_notes && it.history_notes.length) {
+            h += '<div class="ml-sub" style="display:block;">Earlier notes: ' + it.history_notes.map(function(n) { return escapeHtml(n); }).join(' · ') + '</div>';
+        }
+
+        if (g === 'claude') {
+            if (it.note) h += '<div class="ml-ctx"><strong>Your note:</strong> ' + escapeHtml(it.note) + '</div>';
+            if (it.answer) h += '<div class="ml-ctx"><strong>Your answer:</strong> ' + escapeHtml(it.answer) + '</div>';
+            h += '<div class="ml-actions one"><button type="button" class="ml-btn" data-act="skip"' + dis + '>Close without a reply</button></div>';
+        } else if (g === 'stuck') {
+            h += '<label class="ml-label">What was being sent</label><div class="ml-text">' + escapeHtml(it.sending_body || it.draft || '') + '</div>' +
+                 '<div class="ml-actions two"><button type="button" class="ml-btn" data-act="resolve-sent"' + dis + '>It went out</button>' +
+                 '<button type="button" class="ml-btn" data-act="resolve-pending"' + dis + '>It did not go out</button></div>';
+        } else {
+            if (it.question) {
+                var pick = _mailsPick[id];
+                h += '<div class="ml-quiz"><div class="ml-q">' + escapeHtml(it.question) + '</div><div class="ml-opts">';
+                (it.options || []).forEach(function(o, i) {
+                    h += '<button type="button" class="ml-opt" data-act="pick" data-i="' + i + '" aria-pressed="' + (pick === i) + '"><span class="ml-optn">' + (i + 1) + '</span><span>' + escapeHtml(o) + '</span></button>';
+                });
+                h += '<button type="button" class="ml-opt" data-act="pick" data-i="-1" aria-pressed="' + (pick === -1) + '"><span class="ml-optn">' + ((it.options || []).length + 1) + '</span><span>Something else</span></button></div>' +
+                     '<textarea class="ml-ta small" data-role="free" rows="2" placeholder="' + (pick === -1 ? 'What should Claude do?' : 'Add a detail for Claude (optional)') + '">' + escapeHtml(_mailsFree[id] || '') + '</textarea>' +
+                     '<div class="ml-actions one"><button type="button" class="ml-btn primary" data-act="answer"' + dis + '>Send answer to Claude</button></div></div>';
+            }
+            var text = mailsText(it), hasDraft = !!(it.draft || _mailsEdits[id]);
+            if (!it.question || hasDraft || _mailsExpand[id + ':editor']) {
+                h += '<label class="ml-label" for="ml-d-' + escapeHtml(id) + '">' + (it.question ? 'Or send this reply' : 'Reply') + '</label>' +
+                     '<textarea class="ml-ta" id="ml-d-' + escapeHtml(id) + '" data-role="draft" rows="6">' + escapeHtml(text) + '</textarea>' +
+                     '<div class="ml-sub">' + mailsSubLine(it) + '</div>' +
+                     '<div class="ml-actions"><button type="button" class="ml-btn primary" data-act="send"' + dis + '>' + (busy ? 'Working...' : 'Send') + '</button>' +
+                     '<button type="button" class="ml-btn" data-act="later"' + dis + '>Later</button>' +
+                     '<button type="button" class="ml-btn" data-act="note"' + dis + ' title="Send this back to Claude with a note">Note</button>' +
+                     '<button type="button" class="ml-btn" data-act="skip"' + dis + '>Skip</button></div>';
+                if (_mailsNoteOpen[id]) {
+                    h += '<textarea class="ml-ta small" data-role="note" rows="2" placeholder="What should Claude change or check?">' + escapeHtml(_mailsNoteText[id] || '') + '</textarea>' +
+                         '<div class="ml-actions two"><button type="button" class="ml-btn primary" data-act="note-send"' + dis + '>Send note to Claude</button>' +
+                         '<button type="button" class="ml-btn" data-act="note-cancel">Cancel</button></div>';
+                }
+            } else {
+                h += '<div class="ml-sub"><button type="button" class="ml-link" data-act="editor">Write a reply yourself</button></div>';
+            }
+        }
+        if (_mailsMsg[id]) h += '<div class="ml-alert ' + _mailsMsg[id].kind + '">' + escapeHtml(_mailsMsg[id].text) + '</div>';
+        h += '</article>';
+        return h;
+    }
+
+    function mailsSubLine(it) {
+        var e = _mailsEdits[it.id], parts = [];
+        if (e && e.base !== (it.draft || '')) {
+            parts.push('<span style="color:var(--warn);">Claude changed this draft after you started editing. You see your version.</span>' +
+                       '<button type="button" class="ml-link" data-act="revert">Use Claude\'s new draft</button>');
+        } else if (e) {
+            parts.push('<span>Unsaved edit</span><button type="button" class="ml-link" data-act="save">Save for later</button>' +
+                       '<button type="button" class="ml-link" data-act="revert">Undo edit</button>');
+        }
+        if (/\[[^\]]+\]\((https?:[^)\s]+)\)/.test(mailsText(it))) parts.push('<span>[text](link) goes out as linked text</span>');
+        return parts.join('');
+    }
+
+    function mailsArm(btn, key, label) {
+        if (_mailsArmed && _mailsArmed.key === key) { clearTimeout(_mailsArmed.timer); _mailsArmed = null; return true; }
+        mailsDisarm();
+        _mailsArmed = { key: key, btn: btn, orig: btn.textContent, timer: setTimeout(mailsDisarm, 4000) };
+        btn.textContent = label; btn.classList.add('armed');
+        return false;
+    }
+    function mailsDisarm() {
+        if (!_mailsArmed) return;
+        var a = _mailsArmed; _mailsArmed = null; clearTimeout(a.timer);
+        if (a.btn && a.btn.isConnected) { a.btn.textContent = a.orig; a.btn.classList.remove('armed'); }
+    }
+
+    function mailsBind(el) {
+        if (el._mlBound) return;
+        el._mlBound = true;
+        el.addEventListener('click', function(e) {
+            var b = e.target.closest('[data-act]');
+            if (!b || !el.contains(b) || b.disabled) return;
+            var card = b.closest('[data-id]');
+            mailsOnAct(b.getAttribute('data-act'), card ? card.getAttribute('data-id') : null, b, card);
+        });
+        el.addEventListener('input', function(e) {
+            var t = e.target, card = t.closest && t.closest('[data-id]');
+            if (!card || t.tagName !== 'TEXTAREA') return;
+            var id = card.getAttribute('data-id'), role = t.getAttribute('data-role');
+            mailsGrow(t);
+            if (role === 'draft') {
+                mailsSetEdit(id, t.value);
+                var it = mailsFind(id), sub = card.querySelector('.ml-sub');
+                if (it && sub) sub.innerHTML = mailsSubLine(it);
+            } else if (role === 'note') _mailsNoteText[id] = t.value;
+            else if (role === 'free') _mailsFree[id] = t.value;
+        });
+        el.addEventListener('toggle', function(e) {
+            var d = e.target;
+            if (d.tagName === 'DETAILS' && d.getAttribute('data-k')) _mailsOpen[d.getAttribute('data-k')] = d.open;
+        }, true);
+    }
+
+    function mailsOnAct(act, id, btn, card) {
+        var it = id ? mailsFind(id) : null;
+        if (act === 'reload') { mailsLoad(); return; }
+        if (act === 'all-done') {
+            if (!mailsArm(btn, 'all-done', 'Tap again to mark all done')) return;
+            var ids = (_mailsItems || []).filter(function(x) { return mailsGroup(x) === 'noreply' && x.status === 'pending'; }).map(function(x) { return x.id; });
+            btn.disabled = true;
+            mailsApi('/desk/decide', { action: 'done_many', ids: ids }).then(function(r) {
+                if (r.ok) { _mailsDone.unshift({ text: (r.data.skipped || 0) + ' marked done (no reply)' }); ids.forEach(function(x) { mailsForget(x); }); }
+                else _mailsError = r.data.error || 'Could not mark them done (HTTP ' + r.status + ').';
+                mailsRender(); mailsLoad();
+            }).catch(function(e) { _mailsError = 'Network error: ' + (e && e.message || e); mailsRender(); mailsLoad(); });
+            return;
+        }
+        if (!it) return;
+        if (act === 'open') { _mailsExpand[id] = true; mailsRender(); return; }
+        if (act === 'editor') { _mailsExpand[id + ':editor'] = true; mailsRender(); return; }
+        if (act === 'pick') {
+            var i = parseInt(btn.getAttribute('data-i'), 10);
+            _mailsPick[id] = _mailsPick[id] === i ? undefined : i;
+            Array.prototype.forEach.call(card.querySelectorAll('.ml-opt'), function(o) {
+                o.setAttribute('aria-pressed', String(parseInt(o.getAttribute('data-i'), 10) === _mailsPick[id]));
+            });
+            var free = card.querySelector('textarea[data-role="free"]');
+            if (free) {
+                free.placeholder = _mailsPick[id] === -1 ? 'What should Claude do?' : 'Add a detail for Claude (optional)';
+                if (_mailsPick[id] === -1) free.focus();
+            }
+            return;
+        }
+        if (act === 'answer') {
+            var p = _mailsPick[id], txt = (_mailsFree[id] || '').trim();
+            if ((p === undefined || p === -1) && !txt) { _mailsMsg[id] = { kind: 'warn', text: 'Pick an option, or write what Claude should do.' }; mailsRender(); return; }
+            var payload = { text: txt };
+            if (p !== undefined && p >= 0) payload.option = p;
+            mailsAct(it, 'answer', payload);
+            return;
+        }
+        if (act === 'send') {
+            var body = mailsText(it).trim();
+            if (!body) { _mailsMsg[id] = { kind: 'warn', text: 'The reply is empty.' }; mailsRender(); return; }
+            if (!mailsArm(btn, 'send:' + id, 'Tap again to send')) return;
+            mailsAct(it, 'send', { body: body, updated_at: it.updated_at || '' });
+            return;
+        }
+        if (act === 'skip') {
+            if (!mailsArm(btn, 'skip:' + id, 'Tap again')) return;
+            mailsAct(it, 'skip', {});
+            return;
+        }
+        if (act === 'done') { mailsAct(it, 'skip', {}); return; }
+        if (act === 'later') { mailsAct(it, 'later', {}); return; }
+        if (act === 'note') {
+            _mailsNoteOpen[id] = !_mailsNoteOpen[id]; mailsRender();
+            var nt = document.querySelector('#mails-view [data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] textarea[data-role="note"]');
+            if (nt) nt.focus();
+            return;
+        }
+        if (act === 'note-cancel') { delete _mailsNoteOpen[id]; mailsRender(); return; }
+        if (act === 'note-send') {
+            var note = (_mailsNoteText[id] || '').trim();
+            if (!note) { _mailsMsg[id] = { kind: 'warn', text: 'Write the note first.' }; mailsRender(); return; }
+            var extra = { note: note };
+            if (_mailsEdits[id]) extra.body = _mailsEdits[id].text;
+            mailsAct(it, 'note', extra);
+            return;
+        }
+        if (act === 'save') { if (_mailsEdits[id]) mailsAct(it, 'save', { body: _mailsEdits[id].text }); return; }
+        if (act === 'revert') { delete _mailsEdits[id]; mailsSaveEdits(); mailsRender(); return; }
+        if (act === 'resolve-sent') {
+            if (!mailsArm(btn, 'rs:' + id, 'Tap again: it went out')) return;
+            mailsAct(it, 'resolve', { outcome: 'sent' });
+            return;
+        }
+        if (act === 'resolve-pending') {
+            if (!mailsArm(btn, 'rp:' + id, 'Tap again: back to Send')) return;
+            mailsAct(it, 'resolve', { outcome: 'pending' });
+            return;
+        }
+    }
+
+    function mailsAct(it, action, extra) {
+        var id = it.id, who = mailsWho(it.to), name = who.name || who.addr || 'them';
+        _mailsBusy[id] = true; delete _mailsMsg[id];
+        mailsRender();
+        var req = { id: id, action: action };
+        Object.keys(extra || {}).forEach(function(k) { req[k] = extra[k]; });
+        return mailsApi('/desk/decide', req).then(function(r) {
+            delete _mailsBusy[id];
+            if (!r.ok) {
+                var msg = r.data.error || ('That did not work (HTTP ' + r.status + ').');
+                if (action === 'send' && r.status >= 500 && !r.data.error) msg += ' It may still have gone out: check Gmail\'s Sent folder before you try again.';
+                _mailsMsg[id] = { kind: 'bad', text: msg };
+                mailsRender();
+                if (r.status === 409 || r.status >= 500) mailsLoad();
+                return;
+            }
+            if (action === 'send') {
+                var w = r.data.warnings || [];
+                _mailsDone.unshift({ text: 'Sent to ' + name + '.', warn: w.length ? 'Sent to ' + name + ', but a follow-up step failed (' + w.join(', ') + '). Tell Claude.' : null });
+                mailsForget(id);
+            } else if (action === 'skip') {
+                _mailsDone.unshift({ text: (mailsGroup(it) === 'noreply' ? 'Done: ' : 'Skipped: ') + name + '.' });
+                mailsForget(id);
+            } else if (action === 'note' || action === 'answer') {
+                _mailsDone.unshift({ text: (action === 'note' ? 'Note' : 'Answer') + ' for ' + name + ' is with Claude for the next run.' });
+                mailsForget(id, true);
+            } else if (action === 'save') {
+                delete _mailsEdits[id]; mailsSaveEdits();
+                _mailsMsg[id] = { kind: 'ok', text: 'Saved. Claude will not overwrite your version.' };
+            } else if (action === 'resolve') {
+                _mailsDone.unshift({ text: extra.outcome === 'sent' ? 'Marked as sent: ' + name + '.' : 'Back to Send: ' + name + '.' });
+            }
+            _mailsDone = _mailsDone.slice(0, 5);
+            mailsRender();
+            mailsLoad();
+        }).catch(function(e) {
+            delete _mailsBusy[id];
+            _mailsMsg[id] = { kind: 'bad', text: 'Network error (' + (e && e.message || e) + ').' + (action === 'send' ? ' Check Gmail\'s Sent folder before you try again.' : '') };
+            mailsRender();
+            mailsLoad();
+        });
+    }
+
 
     /* History-based back navigation (swipe-back / mouse-back) */
     window.addEventListener('popstate', function(e) {
