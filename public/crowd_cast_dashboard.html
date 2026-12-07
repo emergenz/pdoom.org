@@ -4457,6 +4457,9 @@
                 if (onHold.length) alert(onHold.length + ' payout(s) not paid, on hold:\n' + onHold.map(function(r) { return r.payout_id + ': ' + r.error; }).join('\n'));
                 var gatedI = (data.results || []).filter(function(r) { return r.integrity_gated; });
                 if (gatedI.length) alert(gatedI.length + ' payout(s) not paid by the integrity gate:\n' + gatedI.map(function(r) { return r.payout_id + ': ' + r.error; }).join('\n'));
+                // v4 price gate: a lower-price offer is out, or (old terms) the offer or the v4 terms are not accepted yet.
+                var gatedP = (data.results || []).filter(function(r) { return r.price_gated; });
+                if (gatedP.length) alert(gatedP.length + ' payout(s) not paid, price not settled:\n' + gatedP.map(function(r) { return r.payout_id + ': ' + r.error; }).join('\n'));
                 refreshPayoutsAfterApprove();
             })
             .catch(function(err) {
