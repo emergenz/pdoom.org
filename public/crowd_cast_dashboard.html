@@ -7353,6 +7353,7 @@
        ================================================================= */
     var _mailsStartHash = location.hash === '#mails';
     var _mailsItems = null, _mailsNow = null, _mailsSeq = 0, _mailsError = null;
+    var _mailsRun = null;                       // the mail runs: last_run {at, by, status, summary, bundle_at}, running {by, since}
     var _mailsEdits = {};                       // id -> {text, base}: unsaved draft edits, kept across reloads
     var _mailsNoteOpen = {}, _mailsNoteText = {}, _mailsFree = {}, _mailsPick = {};
     var _mailsBusy = {}, _mailsMsg = {}, _mailsOpen = {}, _mailsExpand = {};
@@ -7373,6 +7374,7 @@
         st.textContent = [
             '#mails-view{max-width:760px}',
             '.ml-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0 0 18px}',
+            '.ml-run{margin:-8px 0 16px;font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}',
             '.ml-title{font-size:22px;font-weight:600;letter-spacing:-.01em}',
             '.ml-count{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}',
             '.ml-link{margin-left:auto;font:inherit;font-size:14px;background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0}',
@@ -7517,7 +7519,7 @@
                 _mailsError = r.status === 401 ? 'Signed out. Sign in again to see the mails.' : (r.data.error || 'Could not load the mails (HTTP ' + r.status + ').');
             } else {
                 _mailsError = null;
-                _mailsItems = r.data.items || []; _mailsNow = r.data.now || null;
+                _mailsItems = r.data.items || []; _mailsNow = r.data.now || null; _mailsRun = r.data.run || null;
                 var ids = {}; _mailsItems.forEach(function(x) { ids[x.id] = 1; });
                 Object.keys(_mailsEdits).forEach(function(k) { if (!ids[k]) delete _mailsEdits[k]; });
                 mailsSaveEdits();
@@ -7537,6 +7539,20 @@
 
     function mailsSort(a, b) {
         return ((a.later_at ? 1 : 0) - (b.later_at ? 1 : 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    }
+
+    /* One line on Claude's mail runs: running now, or how the last one went (a failed
+       scheduled run shows in red, so a silent outage can't go unnoticed). */
+    function mailsRunLine() {
+        var run = _mailsRun || {}, last = run.last_run;
+        var who = function(by) { return by === 'server' ? 'scheduled run' : 'run on the laptop'; };
+        if (run.running) return '<div class="ml-run">Claude is going through the inbox now (' + who(run.running.by) + ', started ' + mailsAge(run.running.since) + ' ago).</div>';
+        if (!last || !last.at) return '';
+        var text = 'Last mail run ' + mailsAge(last.at) + ' ago (' + who(last.by) + ')' + (last.summary ? ': ' + last.summary : '.');
+        var copy = Date.parse(last.bundle_at || '');
+        if (copy && Date.parse(last.at) - copy > 3 * 864e5) text += ' It worked from a copy of the code and notes ' + mailsAge(last.bundle_at) + ' old; open Claude Code on the laptop once to refresh it.';
+        return last.status === 'failed' ? '<div class="ml-alert bad" style="margin:-8px 0 16px;">' + escapeHtml(text) + '</div>'
+                                        : '<div class="ml-run">' + escapeHtml(text) + '</div>';
     }
 
     function mailsRender() {
@@ -7561,6 +7577,7 @@
         h += '<div class="ml-head"><h2 class="ml-title">Mails</h2><span class="ml-count">' +
              (waiting ? waiting + ' waiting on you' : 'Nothing waiting on you') + '</span>' +
              '<button type="button" class="ml-link" data-act="reload">Reload</button></div>';
+        h += mailsRunLine();
         if (_mailsError) h += '<div class="ml-alert bad" style="margin:0 0 14px;">' + escapeHtml(_mailsError) + '</div>';
         if (_mailsDone.length) {
             h += '<div class="ml-recent">';
@@ -7623,6 +7640,7 @@
         if (it.applicant_reject) flags.push(['warn', 'Send also rejects the applicant']);
         if (it.case_ask) flags.push(['warn', 'Send also opens the review question; the reply date is filled in']);
         if (it.nudge) flags.push(['', 'Send also marks the nudge sent']);
+        if (it.link_recorder && it.link_recorder.add) flags.push(['warn', 'Send first links ' + it.link_recorder.add.join(', ') + ' to ' + (it.link_recorder.participant_id || '') + ' (back pay included, as in Participants)']);
         if (it.edited_by_mihir) flags.push(['', 'Your edit']);
         if (it.newer_message) flags.push(['warn', 'They wrote again since']);
         if (it.later_at) flags.push(['', 'Put back for later']);
