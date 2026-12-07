@@ -3274,12 +3274,15 @@
         var now = new Date();
         var year = now.getFullYear();
         var month = now.getMonth() + 1;
+        // Coming back to the tab keeps the month that was picked (it used to jump to the current month).
+        var selYear = _payoutsYM ? _payoutsYM.y : year;
+        var selMonth = _payoutsYM ? _payoutsYM.m : month;
 
         container.innerHTML = '<div class="outline-box" style="padding:24px;">' +
             '<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">' +
                 '<div style="font-size:13px;font-weight:500;color:var(--ink);">Payouts</div>' +
                 '<select id="payout-month" style="font-size:13px;font-variant-numeric:tabular-nums;padding:4px 8px;border:1px solid var(--rule-strong);background:var(--paper);">' +
-                    buildMonthOptions(year, month) +
+                    buildMonthOptions(year, month, selYear, selMonth) +
                 '</select>' +
                 '<div id="payouts-view-toggle" style="margin-left:auto;display:flex;border:1px solid var(--rule-strong);border-radius:3px;overflow:hidden;">' +
                     '<span data-view="table" style="font-size:13px;font-weight:500;padding:5px 14px;cursor:pointer;">Table</span>' +
@@ -3301,29 +3304,57 @@
         });
         paintPayoutsToggle();
 
-        // Auto-load current month
-        loadPayouts(year, month);
+        // Show what we already have for that month at once, then refresh it quietly.
+        var cached = _payoutsLoadedYM && _payoutsLoadedYM.y === selYear && _payoutsLoadedYM.m === selMonth;
+        if (cached) {
+            var loadingEl0 = document.getElementById('payouts-loading');
+            if (loadingEl0) loadingEl0.style.display = 'none';
+            renderPayoutsTable();
+        }
+        loadPayouts(selYear, selMonth, { silent: cached });
     }
 
-    function buildMonthOptions(year, month) {
+    // The last six months, newest first; wraps across the year (in January the old loop showed only January).
+    function buildMonthOptions(year, month, selYear, selMonth) {
         var opts = '';
-        for (var m = month; m >= Math.max(1, month - 5); m--) {
+        for (var i = 0; i < 6; i++) {
             var y = year;
-            var mm = m;
+            var mm = month - i;
             if (mm <= 0) { mm += 12; y--; }
             var label = y + '-' + String(mm).padStart(2, '0');
-            opts += '<option value="' + label + '">' + label + '</option>';
+            var isSel = y === selYear && mm === selMonth;
+            opts += '<option value="' + label + '"' + (isSel ? ' selected' : '') + '>' + label + '</option>';
         }
         return opts;
     }
 
-    function loadPayouts(year, month) {
+    var _payoutsYM = null;        // month picked in the Payouts tab {y, m}; survives tab switches
+    var _payoutsLoadedYM = null;  // month that _payoutsData holds
+    var _payoutsSeq = 0;          // only the newest request may paint (a slow older month must not win)
+
+    function loadPayouts(year, month, opts) {
+        var silent = !!(opts && opts.silent);
+        var lock = !!(opts && opts.lock);  // right after approve/reject: dim and block clicks until fresh rows arrive
+        _payoutsYM = { y: year, m: month };
+        var seq = ++_payoutsSeq;
         var loadingEl = document.getElementById('payouts-loading');
         var tableEl = document.getElementById('payouts-table');
         var summaryEl = document.getElementById('payouts-summary');
-        if (loadingEl) loadingEl.style.display = 'block';
-        if (tableEl) tableEl.innerHTML = '';
-        if (summaryEl) summaryEl.innerHTML = '';
+        function setLocked(on) {
+            [tableEl, summaryEl].forEach(function(el) {
+                if (!el) return;
+                el.style.opacity = on ? '0.45' : '';
+                el.style.pointerEvents = on ? 'none' : '';
+            });
+        }
+        if (!silent) {
+            setLocked(false);
+            if (loadingEl) loadingEl.style.display = 'block';
+            if (tableEl) tableEl.innerHTML = '';
+            if (summaryEl) summaryEl.innerHTML = '';
+        } else if (lock) {
+            setLocked(true);
+        }
 
         fetch(ONBOARD_API + '/payouts/generate', {
             method: 'POST',
@@ -3332,17 +3363,38 @@
         })
         .then(function(resp) { return resp.json(); })
         .then(function(data) {
+            if (seq !== _payoutsSeq) return;  // another month (or a newer refresh) was asked for since
             if (loadingEl) loadingEl.style.display = 'none';
-            if (data.error) { if (tableEl) tableEl.innerHTML = '<div style="padding:12px;font-size:13px;color:var(--bad);font-variant-numeric:tabular-nums;">' + escapeHtml(data.error) + '</div>'; return; }
-            _payoutsData = splitV4Payouts(data.payouts || []);
-            _payoutsParticipants = data.participants || {};
-            _payoutsHeld = data.terms_held || [];
+            setLocked(false);
+            if (data.error) {
+                if (silent) { console.warn('Payouts refresh failed:', data.error); return; }
+                if (tableEl) tableEl.innerHTML = '<div style="padding:12px;font-size:13px;color:var(--bad);font-variant-numeric:tabular-nums;">' + escapeHtml(data.error) + '</div>';
+                return;
+            }
+            var waitingBefore = _payoutsWaitingV4;
+            var nextData = splitV4Payouts(data.payouts || []);
+            var nextParts = data.participants || {};
+            var nextHeld = data.terms_held || [];
+            var sameMonth = _payoutsLoadedYM && _payoutsLoadedYM.y === year && _payoutsLoadedYM.m === month;
+            // A quiet refresh that changed nothing leaves the screen alone.
+            if (silent && sameMonth && _payoutsWaitingV4 === waitingBefore &&
+                JSON.stringify([nextData, nextParts, nextHeld]) === JSON.stringify([_payoutsData, _payoutsParticipants, _payoutsHeld])) return;
+            // Keep ticked boxes ticked across a quiet refresh.
+            var ticked = {};
+            if (silent) document.querySelectorAll('#payouts-table .payout-checkbox:checked').forEach(function(cb) { ticked[cb.dataset.id] = 1; });
+            _payoutsData = nextData;
+            _payoutsParticipants = nextParts;
+            _payoutsHeld = nextHeld;
+            _payoutsLoadedYM = { y: year, m: month };
             renderPayoutsTable();
+            if (silent) document.querySelectorAll('#payouts-table .payout-checkbox').forEach(function(cb) { if (ticked[cb.dataset.id]) cb.checked = true; });
             updateTabBadges();
         })
         .catch(function(err) {
+            if (seq !== _payoutsSeq) return;
             console.error('Load payouts failed:', err);
             if (loadingEl) loadingEl.style.display = 'none';
+            setLocked(false);
         });
     }
 
@@ -4422,16 +4474,21 @@
         });
     }
 
+    // Payment + statement + email can finish after the HTTP response (or after the
+    // 29s gateway timeout), so reload now (table dimmed, clicks blocked until the
+    // fresh rows arrive) and twice more quietly. Always the month currently picked,
+    // and a new approve replaces the pending timers instead of stacking more.
+    var _payoutsRefreshTimers = [];
     function refreshPayoutsAfterApprove() {
-        var sel = document.getElementById('payout-month');
-        if (!sel) return;
-        var parts = sel.value.split('-');
-        var y = parseInt(parts[0]), m = parseInt(parts[1]);
-        loadPayouts(y, m);
-        // Payment + statement + email can finish after the HTTP response
-        // (or after the 29s gateway timeout), so poll a couple more times.
-        setTimeout(function() { loadPayouts(y, m); }, 8000);
-        setTimeout(function() { loadPayouts(y, m); }, 25000);
+        _payoutsRefreshTimers.forEach(clearTimeout);
+        _payoutsRefreshTimers = [];
+        function again(lock) {
+            if (!_payoutsYM || !document.getElementById('payout-month')) return;
+            loadPayouts(_payoutsYM.y, _payoutsYM.m, { silent: true, lock: !!lock });
+        }
+        again(true);
+        _payoutsRefreshTimers.push(setTimeout(function() { again(false); }, 8000));
+        _payoutsRefreshTimers.push(setTimeout(function() { again(false); }, 25000));
     }
 
     function fetchBadgeCounts() {
@@ -4444,12 +4501,9 @@
         })
         .then(function(resp) { return resp.json(); })
         .then(function(data) {
-            if (data.payouts) {
-                _payoutsData = splitV4Payouts(data.payouts);
-                _payoutsParticipants = data.participants || {};
-                _payoutsHeld = data.terms_held || [];
-            }
-            var pending = (_payoutsData || []).filter(function(p) { return p.status === 'pending' && !p.terms_gated; }).length;
+            // Count only: this is always the current month, so it must not touch the
+            // Payouts table's data (that made November show December's rows).
+            var pending = (data.payouts || []).filter(function(p) { return p.status === 'pending' && !p.terms_gated && !isUndecidedV4(p); }).length;
             var tab = document.getElementById('tab-payouts');
             if (tab) tab.textContent = pending > 0 ? 'Payouts (' + pending + ')' : 'Payouts';
         })
@@ -4492,12 +4546,15 @@
 
     /* v4 rows that are not bought yet wait in the Decide tab, not in Payouts. Fails
        open: a row without price info (older server, enrichment error) stays visible. */
+    function isUndecidedV4(p) {
+        return p.price_v4 === true && p.status === 'pending' && !!p.price_state
+            && p.price_state !== 'bought' && p.price_state !== 'accepted';
+    }
+
     function splitV4Payouts(rows) {
         var shown = [], waiting = 0;
         (rows || []).forEach(function(p) {
-            var undecided = p.price_v4 === true && p.status === 'pending' && !!p.price_state
-                && p.price_state !== 'bought' && p.price_state !== 'accepted';
-            if (undecided) waiting++; else shown.push(p);
+            if (isUndecidedV4(p)) waiting++; else shown.push(p);
         });
         _payoutsWaitingV4 = waiting;
         return shown;
