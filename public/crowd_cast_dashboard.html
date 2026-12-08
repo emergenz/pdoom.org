@@ -884,6 +884,17 @@
             .my-stats.has-usable .usable-info { width: auto; right: 0; }
         }
 
+        /* Weekly email on/off (PDOOM-1917): one quiet line under the numbers. */
+        .weekly-mail-pref { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+            padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+        .weekly-mail-pref[hidden] { display: none; }
+        .weekly-mail-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--ink);
+            text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+        .weekly-mail-btn:hover { color: var(--signal, var(--ink)); }
+        .weekly-mail-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .weekly-mail-btn:disabled { opacity: .5; cursor: default; }
+        .weekly-mail-err:empty { display: none; }
+
         /* Panels and their titles, everywhere signed in. */
         body:not(.is-guest) .outline-box { background: rgba(255, 255, 255, 0.55); border-radius: 10px; }
         body:not(.is-guest) .outline-box .outline-box { background: transparent; }
@@ -1022,6 +1033,11 @@
                     <div class="card stat-row">
                         <div class="card-value" id="my-rank">--</div>
                         <div class="stat-meta"><span class="card-label">Your rank</span><span class="tag" id="my-rank-sub"></span></div>
+                    </div>
+                    <div class="weekly-mail-pref" id="my-weekly-mail" hidden>
+                        <span id="my-weekly-mail-state"></span>
+                        <button type="button" class="weekly-mail-btn" id="my-weekly-mail-btn"></button>
+                        <span class="weekly-mail-err" id="my-weekly-mail-err" role="status"></span>
                     </div>
                 </div>
                 <div class="outline-box" style="padding:22px;">
@@ -2950,6 +2966,54 @@
             .catch(function() { /* no card */ });
     }
 
+    /* Weekly email on/off (PDOOM-1917 step 3). The same setting as the unsubscribe link in
+       the email; shown only to an active participant the email can reach. */
+    var _myWeeklyMail = null;   /* null = no toggle; else {subscribed: bool} */
+    function loadMyWeeklyMail() {
+        if (!_authToken) return;
+        var token = _authToken;
+        fetch(ONBOARD_API + '/weekly-mail', { headers: { 'Authorization': 'Bearer ' + token } })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (token !== _authToken) return;
+                _myWeeklyMail = d && d.show ? { subscribed: d.subscribed !== false } : null;
+                renderMyWeeklyMail();
+            })
+            .catch(function() { /* no toggle */ });
+    }
+    function renderMyWeeklyMail() {
+        var row = document.getElementById('my-weekly-mail');
+        if (!row) return;
+        if (!_myWeeklyMail) { row.hidden = true; return; }
+        var on = _myWeeklyMail.subscribed;
+        document.getElementById('my-weekly-mail-state').textContent =
+            on ? 'You get these numbers by email once a week.' : 'The weekly email with these numbers is off.';
+        var btn = document.getElementById('my-weekly-mail-btn');
+        btn.textContent = on ? 'Stop the weekly email' : 'Turn it back on';
+        btn.disabled = false;
+        row.hidden = false;
+        if (!btn._wired) {
+            btn._wired = true;
+            btn.addEventListener('click', function() {
+                if (!_myWeeklyMail || !_authToken) return;
+                var err = document.getElementById('my-weekly-mail-err');
+                err.textContent = '';
+                btn.disabled = true;
+                fetch(ONBOARD_API + '/weekly-mail', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + _authToken, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ subscribed: !_myWeeklyMail.subscribed })
+                })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) {
+                        if (d && d.ok) { _myWeeklyMail = { subscribed: d.subscribed }; renderMyWeeklyMail(); }
+                        else { btn.disabled = false; err.textContent = 'That didn\u2019t save. Please try again.'; }
+                    })
+                    .catch(function() { btn.disabled = false; err.textContent = 'Network error. Please try again.'; });
+            });
+        }
+    }
+
     function _usableMonth(ym) { return MONTH_NAMES[parseInt(String(ym).slice(5, 7), 10) - 1] || ''; }
     function _usableDay(iso) {
         var d = new Date(String(iso) + 'T00:00:00Z');
@@ -3021,6 +3085,7 @@
     }
 
     function renderMyProgress() {
+        renderMyWeeklyMail();
         var card = document.getElementById('my-usable-card');
         if (!card) return;
         var grid = card.parentNode, p = _myProgress;
@@ -5688,6 +5753,7 @@
         _cachedSummaries = {}; _cachedStage0 = {}; _summariesRequested = {}; _dayAccountCache = {};
         _monitoredUsers = [];
         _myProgress = null;
+        _myWeeklyMail = null;
         localStorage.removeItem('cc_auth_token');
         document.getElementById('auth-signin').style.display = '';
         document.getElementById('auth-user').style.display = 'none';
@@ -5820,7 +5886,9 @@
             /* Restore My overview HTML from skeleton and render */
             document.getElementById('my-overview').innerHTML = _myOverviewOrigHTML;
             _myProgress = null;
+            _myWeeklyMail = null;
             loadMyProgress();
+            loadMyWeeklyMail();
             document.getElementById('dashboard-tabs').style.display = 'block';
             await fullMeta;
             if (window._lastMeta) render(window._lastMeta);
