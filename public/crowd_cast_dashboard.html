@@ -850,6 +850,40 @@
         @media (max-width: 560px) { .my-stats.outline-box { gap: 16px 20px; padding: 20px; } .my-stats .stat-row .card-value { font-size: 26px; } }
         .stat-meta .tag:not(:empty) { font-size: inherit; }
 
+        /* Usable hours card (PDOOM-1917): an estimate, explained on hover or tap. Hidden
+           unless the API returns a card for the signed-in participant. */
+        .my-stats.has-usable { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .my-usable { position: relative; cursor: pointer; }
+        .my-usable[hidden] { display: none; }
+        .usable-info-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 18px; height: 18px; margin-left: 8px; padding: 0;
+            border: 1px solid var(--rule-strong); border-radius: 50%;
+            background: transparent; color: var(--muted);
+            font: 600 11px/1 var(--mono); cursor: pointer;
+        }
+        .usable-info-btn:hover, .usable-info-btn:focus-visible, .my-usable.open .usable-info-btn { color: var(--ink); border-color: var(--ink); }
+        .usable-info-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .usable-also { margin-top: 4px; font-size: 13px; color: var(--muted); }
+        .usable-also:empty { display: none; }
+        .usable-info {
+            display: none; position: absolute; z-index: 30; top: 100%; left: 0; margin-top: 10px;
+            width: min(380px, calc(100vw - 48px)); padding: 14px 16px; box-sizing: border-box;
+            background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(11, 16, 21, 0.12);
+            font-size: 13.5px; line-height: 1.5; color: var(--ink); cursor: auto;
+        }
+        .usable-info p { margin: 0 0 8px; }
+        .usable-info p:last-child { margin-bottom: 0; }
+        .usable-info .usable-aim { color: var(--muted); }
+        .my-usable.open .usable-info { display: block; }
+        @media (hover: hover) { .my-usable:hover .usable-info { display: block; } }
+        @media (max-width: 900px) {
+            .my-stats.has-usable { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .my-stats.has-usable .my-usable { grid-column: 1 / -1; }
+            .my-stats.has-usable .usable-info { width: auto; right: 0; }
+        }
+
         /* Panels and their titles, everywhere signed in. */
         body:not(.is-guest) .outline-box { background: rgba(255, 255, 255, 0.55); border-radius: 10px; }
         body:not(.is-guest) .outline-box .outline-box { background: transparent; }
@@ -967,6 +1001,12 @@
             <div id="my-overview" style="display:none;">
                 <!-- Same shape as the numbers pane: big number, then one muted line (label + grey tag). -->
                 <div class="my-stats outline-box">
+                    <div class="card stat-row my-usable" id="my-usable-card" hidden>
+                        <div class="card-value" id="my-usable">--</div>
+                        <div class="stat-meta"><span class="card-label" id="my-usable-label">Usable h/week</span><span class="tag" id="my-usable-sub"></span><button type="button" class="usable-info-btn" id="my-usable-info-btn" aria-expanded="false" aria-controls="my-usable-info" aria-label="How this number is worked out">i</button></div>
+                        <div class="usable-also" id="my-usable-also"></div>
+                        <div class="usable-info" id="my-usable-info" role="note"></div>
+                    </div>
                     <div class="card stat-row">
                         <div class="card-value" id="my-hours">--</div>
                         <div class="stat-meta"><span class="card-label">Your hours</span><span class="tag" id="my-hours-sub"></span></div>
@@ -2883,6 +2923,139 @@
 
         /* Render activity summaries */
         renderActivitySummaries(_authUser.uuids, 'my-activity-summaries');
+
+        renderMyProgress();
+    }
+
+    /* =================================================================
+       Usable hours card (PDOOM-1917). The onboard Lambda serves the
+       signed-in participant their own daily file, or {show: false}.
+       Hours only: never money, price steps or a pass bar.
+       ================================================================= */
+    var _myProgress = null;
+    var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    function loadMyProgress() {
+        if (!_authToken) return;
+        var token = _authToken;
+        /* Admins can preview someone's card with ?progress_pid=cc_123. */
+        var pv = _isAdmin ? (new URLSearchParams(location.search).get('progress_pid') || '') : '';
+        fetch(ONBOARD_API + '/progress' + (pv ? '?pid=' + encodeURIComponent(pv) : ''), { headers: { 'Authorization': 'Bearer ' + token } })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (token !== _authToken) return;   /* signed out or switched meanwhile */
+                _myProgress = d && d.show ? d.progress : null;
+                renderMyProgress();
+            })
+            .catch(function() { /* no card */ });
+    }
+
+    function _usableMonth(ym) { return MONTH_NAMES[parseInt(String(ym).slice(5, 7), 10) - 1] || ''; }
+    function _usableDay(iso) {
+        var d = new Date(String(iso) + 'T00:00:00Z');
+        return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    }
+    function _usableH(x) { return Number(x || 0).toFixed(1); }
+    function _usableRated(x) {
+        var s = x.rated_through ? 'Rated through ' + _usableDay(x.rated_through) + '.' : 'Nothing rated yet.';
+        var n = x.pending_days || 0;
+        if (n) s += ' ' + n + ' recorded day' + (n > 1 ? 's are' : ' is') + ' still waiting for a rating.';
+        return s;
+    }
+
+    /* The card's words for one file: value, label, tag, the line under it, the info text. */
+    function usableCardText(p) {
+        var out = { value: '', label: '', tag: '', also: '', paras: [] };
+        if (p.mode === 'trial') {
+            var t = p.trial || {};
+            out.value = _usableH(t.usable_so_far_h);
+            out.label = 'Usable hours, trial week';
+            out.tag = 'so far';
+            out.paras.push('Usable hours so far in your trial week (' + _usableDay(t.start) + ' to ' + _usableDay(t.end) + '), out of '
+                + _usableH(t.recorded_so_far_h) + ' h recorded. ' + _usableRated(t));
+        } else if (p.mode === 'last_month') {
+            var l = p.last_month || {}, name = _usableMonth(l.month), settled = l.final_wk != null;
+            out.value = _usableH(settled ? l.final_wk : l.projected_wk);
+            out.label = 'Usable h/week in ' + name;
+            out.tag = 'last month';
+            out.paras.push(name + "'s usable hours per week, from the ratings of your recordings."
+                + (settled ? '' : ' Its last days are still being rated, so it can still move a little.'));
+            if (p.month) {
+                var now = _usableMonth(p.today);
+                out.also = now + ' so far: ' + _usableH(p.month.projected_wk) + ' h/week at your current pace';
+                out.paras.push(now + ' so far: ' + _usableH(p.month.projected_wk) + ' h/week at your current pace, with '
+                    + _usableH(p.month.usable_so_far_h) + ' usable hours rated through ' + _usableDay(p.month.rated_through) + '.');
+            }
+        } else {
+            var m = p.month || {}, settled = m.final_wk != null;
+            /* A month that started late (after a trial week or a pause) says since when. */
+            var since = String(m.start || '').slice(8, 10) !== '01' ? ', since ' + _usableDay(m.start) : ' this month';
+            var last = m.rated_through || m.start;
+            var left = last && m.end ? Math.round((Date.parse(m.end) - Date.parse(last)) / 86400000) + (m.rated_through ? 0 : 1) : 0;
+            out.value = _usableH(settled ? m.final_wk : m.projected_wk);
+            out.label = 'Usable h/week this month';
+            out.tag = settled ? 'final' : 'at your current pace';
+            out.also = _usableH(m.usable_so_far_h) + ' h so far' + since;
+            out.paras.push(settled
+                ? 'Your usable hours this month, as hours per week. ' + _usableRated(m)
+                : 'An estimate at your current pace: the ' + _usableH(m.usable_so_far_h) + ' usable hours so far' + since
+                  + (left > 0 ? ', plus your pace over the last two weeks (' + _usableH(m.pace_wk) + ' h/week) for the '
+                    + left + ' day' + (left > 1 ? 's' : '') + ' left' : '')
+                  + ', as hours per week. ' + _usableRated(m));
+            var day = parseInt(String(p.today || '').slice(8, 10), 10);
+            if (!settled) out.paras.push(day && day <= 15
+                ? 'It can still move by a few hours a week until mid-month, and when we re-check recordings.'
+                : 'It can still move when we re-check recordings.');
+        }
+        var w = p.where_the_rest_went || {}, ks = w.kinds || [];
+        if (ks.length) {
+            var names = ks.map(function(k) { return k.kind + ' (' + _usableH(k.hours) + ' h)'; }).join(' and ');
+            var when = p.mode === 'trial' ? 'So far this trial week' : 'Over the last 14 days';
+            out.paras.push(w.spread
+                ? when + ", the time that didn't count was spread over " + names + '.'
+                : when + ", most of the time that didn't count went to " + names + '.');
+            ks.forEach(function(k) { if (k.tip) out.paras.push(k.tip); });
+        }
+        out.paras.push('We aim for about 20 to 25 hours a week of your own research or project work.');
+        return out;
+    }
+
+    function renderMyProgress() {
+        var card = document.getElementById('my-usable-card');
+        if (!card) return;
+        var grid = card.parentNode, p = _myProgress;
+        if (!p || ['month', 'last_month', 'trial'].indexOf(p.mode) < 0) {
+            card.hidden = true; grid.classList.remove('has-usable');
+            return;
+        }
+        var t = usableCardText(p);
+        document.getElementById('my-usable').textContent = t.value;
+        document.getElementById('my-usable-label').textContent = t.label;
+        document.getElementById('my-usable-sub').textContent = t.tag;
+        document.getElementById('my-usable-also').textContent = t.also;
+        var info = document.getElementById('my-usable-info');
+        info.textContent = '';
+        t.paras.forEach(function(text, i) {
+            var el = document.createElement('p');
+            el.textContent = text;
+            if (i === t.paras.length - 1) el.className = 'usable-aim';
+            info.appendChild(el);
+        });
+        card.hidden = false; grid.classList.add('has-usable');
+        if (!card._wired) {
+            card._wired = true;
+            var btn = document.getElementById('my-usable-info-btn');
+            var toggle = function(open) {
+                card.classList.toggle('open', open);
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            };
+            card.addEventListener('click', function(e) {
+                if (info.contains(e.target)) return;   /* selecting text in the info stays open */
+                toggle(!card.classList.contains('open'));
+            });
+            document.addEventListener('click', function(e) { if (!card.contains(e.target)) toggle(false); });
+            document.addEventListener('keydown', function(e) { if (e.key === 'Escape') toggle(false); });
+        }
     }
 
     /* =================================================================
@@ -5514,6 +5687,7 @@
         _cachedUserNames = {};
         _cachedSummaries = {}; _cachedStage0 = {}; _summariesRequested = {}; _dayAccountCache = {};
         _monitoredUsers = [];
+        _myProgress = null;
         localStorage.removeItem('cc_auth_token');
         document.getElementById('auth-signin').style.display = '';
         document.getElementById('auth-user').style.display = 'none';
@@ -5645,6 +5819,8 @@
 
             /* Restore My overview HTML from skeleton and render */
             document.getElementById('my-overview').innerHTML = _myOverviewOrigHTML;
+            _myProgress = null;
+            loadMyProgress();
             document.getElementById('dashboard-tabs').style.display = 'block';
             await fullMeta;
             if (window._lastMeta) render(window._lastMeta);
