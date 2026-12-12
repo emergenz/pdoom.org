@@ -1492,6 +1492,22 @@
         var hours = keys.map(function(k){ return Math.round(byDay[k].mins / 60 * 10) / 10; });
         var people = keys.map(function(k){ return Object.keys(byDay[k].users).length; });
 
+        // Today (UTC) only holds data up to the last metadata update, so its bar
+        // would read as a crash: draw it grey, say so in the tooltip, and end the
+        // people line at yesterday (a partial headcount is not a drop).
+        var todayUTC = new Date().toISOString().slice(0, 10);
+        var todayIdx = keys[keys.length - 1] === todayUTC ? keys.length - 1 : -1;
+        var partialGrey = getComputedStyle(document.documentElement).getPropertyValue('--faint').trim() ||
+            'rgba(11, 16, 21, 0.45)';
+        var partialText = 'Today so far (partial day)';
+        var genAt = window._lastMeta && window._lastMeta.generated_at;
+        var genDate = genAt ? new Date(genAt) : null;
+        if (genDate && !isNaN(genDate) && genDate.toISOString().slice(0, 10) === todayUTC) {
+            partialText = 'Today so far (up to ' + String(genDate.getUTCHours()).padStart(2, '0') + ':' +
+                String(genDate.getUTCMinutes()).padStart(2, '0') + ' UTC)';
+        }
+        var peopleLine = people.map(function(v, i){ return i === todayIdx ? null : v; });
+
         var ctx = el.getContext('2d');
         if (trendChart) trendChart.destroy();
         trendChart = new Chart(ctx, {
@@ -1500,9 +1516,10 @@
             data: {
                 labels: keys,
                 datasets: [
-                    { label: 'Hours recorded', data: hours, backgroundColor: '#171d22',
+                    { label: 'Hours recorded', data: hours,
+                      backgroundColor: function(c){ return c.dataIndex === todayIdx ? partialGrey : '#171d22'; },
                       borderColor: '#171d22', borderWidth: 0, yAxisID: 'y', order: 2 },
-                    { label: 'People recording', data: people, type: 'line', borderColor: '#b7361e',
+                    { label: 'People recording', data: peopleLine, type: 'line', borderColor: '#b7361e',
                       backgroundColor: 'rgba(0,0,0,0)', borderWidth: 2,
                       pointRadius: keys.length > 80 ? 0 : 2, pointBackgroundColor: '#b7361e',
                       tension: 0.3, yAxisID: 'y1', order: 1 },
@@ -1513,9 +1530,19 @@
                 interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: { position: 'bottom' },
-                    tooltip: { callbacks: { label: function(c){
-                        return c.dataset.label + ': ' + fmt(c.raw);
-                    } } },
+                    tooltip: {
+                      // today's people point is null (line ends at yesterday): no "null" row
+                      filter: function(item){ return item.raw !== null && item.raw !== undefined; },
+                      callbacks: {
+                        label: function(c){
+                            return c.dataset.label + ': ' + fmt(c.raw);
+                        },
+                        // the line has no point today, so its headcount goes here
+                        afterTitle: function(items){
+                            if (!items.length || items[0].dataIndex !== todayIdx) return '';
+                            return [partialText, 'People recording so far: ' + fmt(people[todayIdx])];
+                        },
+                    } },
                 },
                 scales: {
                     x: { grid: { display: false }, ticks: { maxRotation: 45, font: { size: 10 },
