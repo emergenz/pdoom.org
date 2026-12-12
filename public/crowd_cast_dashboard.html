@@ -7003,6 +7003,44 @@
         });
     }
 
+    /* "Send fresh invite": an invited applicant whose onboarding link ran out gets the
+       pipeline's standard onboarding mail again, with a live link (POST
+       /onboard/applicants/reinvite). Sends at once, no undo, so it asks first. */
+    function fuReinviteBtn(r) {
+        if (r.status !== 'invited') return '';
+        return '<span onclick="fuReinvite(this)" data-email="' + escapeHtml(String(r.email || '')) + '" style="cursor:pointer;color:var(--ink);font-size:12.5px;border:1px solid var(--rule);border-radius:4px;padding:2px 8px;white-space:nowrap;" title="Mail them the standard onboarding mail again, with a link valid at least 7 more days">Send fresh invite</span>';
+    }
+    function fuReinvite(el) {
+        if (el.getAttribute('data-busy')) return;
+        var email = el.getAttribute('data-email');
+        if (!window.confirm('Send a fresh invite to ' + email + '?\n\nThis sends the standard onboarding mail now, with a link valid for at least 7 more days. No undo.')) return;
+        el.setAttribute('data-busy', '1');
+        el.textContent = 'Sending...';
+        el.style.pointerEvents = 'none';
+        el.style.color = 'var(--faint)';
+        fetch(DASHBOARD_API.replace('/dashboard', '/onboard/applicants/reinvite'), {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + _authToken, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email })
+        }).then(function(resp){ return resp.json().catch(function(){ return {}; }).then(function(j){ return { ok: resp.ok, status: resp.status, j: j }; }); })
+        .then(function(r){
+            el.style.borderColor = 'transparent';
+            if (r.ok) {
+                el.textContent = 'Fresh invite sent' + (r.j.warning ? ' (' + r.j.warning + ')' : '');
+                el.style.color = 'var(--ok)';
+            } else {
+                el.textContent = r.j.error ? 'Not sent: ' + r.j.error
+                    : 'Unclear (HTTP ' + r.status + '). It may still have gone out: check Gmail\'s Sent folder before trying again.';
+                el.style.color = 'var(--bad)';
+                el.style.whiteSpace = 'normal';
+            }
+        }).catch(function(err){
+            el.textContent = 'Not sent: ' + (err.message || err) + '. Check Gmail\'s Sent folder before trying again.';
+            el.style.color = 'var(--bad)';
+            el.style.whiteSpace = 'normal';
+        });
+    }
+
     function fuSnoozeBtns(email) {
         var mk = function(d, lab){ return '<span onclick="snoozeApplicant(\'' + email + '\',' + d + ')" style="cursor:pointer;color:var(--faint);font-size:12.5px;border:1px solid var(--rule);border-radius:4px;padding:2px 7px;white-space:nowrap;" title="Pause nudges for ' + lab + ' (e.g. vacation)">zz ' + lab + '</span>'; };
         return '<span style="display:inline-flex;gap:4px;">' + mk(7,'1w') + mk(14,'2w') + mk(30,'1m') + '</span>';
@@ -7031,6 +7069,7 @@
                   + '<div style="color:var(--muted);font-size:13px;margin-top:2px;">' + esc(r.status) + (r.tier ? ' &middot; ' + esc(r.tier) : '') + ' &middot; replied ' + fuDays(r.last_inbound_at) + '</div>'
                   + (r.blurb ? '<div style="color:var(--faint);font-size:13px;margin-top:4px;">' + esc(r.blurb) + '</div>' : '')
                   + '</div>'
+                  + fuReinviteBtn(r)
                   + fuSnoozeBtns(r.email)
                   + (r.status === 'asked'
                       ? '<span onclick="fuDecide(\'' + esc(r.email) + '\',\'accept\',\'standard\')" class="review-btn rb-accept" style="cursor:pointer;padding:8px 12px;white-space:nowrap;" title="Accept at the standard tier; the onboarding link goes out after the 10-minute undo window">Accept</span>'
@@ -7055,6 +7094,7 @@
                   + '<div style="font-weight:600;font-size:14px;">' + esc(r.name || r.email) + ' <span style="color:var(--faint);font-weight:400;font-size:13px;">' + esc(r.email) + '</span></div>'
                   + '<div style="color:var(--muted);font-size:13px;margin-top:2px;">' + esc(r.status) + ' &middot; nudge ' + r.nudges_sent + ' sent ' + fuDays(r.last_nudge_at) + (lapsing ? ' &middot; <span style="color:var(--bad);">lapsing soon</span>' : '') + '</div>'
                   + '</div>'
+                  + fuReinviteBtn(r)
                   + fuSnoozeBtns(r.email)
                   + '<a href="' + mailto(r, 'Re: your crowd-cast application') + '" style="text-decoration:none;color:var(--faint);font-size:13px;white-space:nowrap;">email &rarr;</a>'
                   + '</div>';
@@ -7074,6 +7114,7 @@
                   + '<div style="font-weight:600;font-size:14px;">' + esc(r.name || r.email) + ' <span style="color:var(--faint);font-weight:400;font-size:13px;">' + esc(r.email) + '</span></div>'
                   + '<div style="color:var(--muted);font-size:13px;margin-top:2px;">' + esc(r.status) + (r.tier ? ' &middot; ' + esc(r.tier) : '') + ' &middot; we wrote ' + fuDays(r.executed_at || r.decided_at) + '</div>'
                   + '</div>'
+                  + fuReinviteBtn(r)
                   + fuSnoozeBtns(r.email)
                   + '<a href="' + mailto(r, 'Re: your crowd-cast application') + '" style="text-decoration:none;color:var(--faint);font-size:13px;white-space:nowrap;">email &rarr;</a>'
                   + '</div>';
@@ -7882,6 +7923,7 @@
         var flags = [];
         if (it.new_thread) flags.push(['', 'New mail, not a reply' + (it.participant_id ? ' · ' + it.participant_id : '')]);
         if (it.applicant_reject) flags.push(['warn', 'Send also rejects the applicant']);
+        if (it.reinvite) flags.push(['warn', 'Send also mails the standard onboarding mail with a fresh link']);
         if (it.case_ask) flags.push(['warn', 'Send also opens the review question; the reply date is filled in']);
         if (it.nudge) flags.push(['', 'Send also marks the nudge sent']);
         if (it.link_recorder && it.link_recorder.add) flags.push(['warn', 'Send first links ' + it.link_recorder.add.join(', ') + ' to ' + (it.link_recorder.participant_id || '') + ' (back pay included, as in Participants)']);
