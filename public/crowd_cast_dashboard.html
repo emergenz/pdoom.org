@@ -1304,11 +1304,14 @@
     }
 
     // Delegated handlers for buttons whose payload is untrusted server data
-    // (applicant email, referred_email). These use data-* attributes read via
-    // dataset (never executed) instead of inline onclick strings, which are
-    // unsafe: escapeHtml('...&#39;...') decodes back to a quote inside an
-    // attribute and would let a crafted email break out into script.
+    // (applicant email, referred_email, device IDs). These use data-* attributes
+    // read via getAttribute (never executed) instead of inline onclick strings,
+    // which are unsafe: escapeHtml('...&#39;...') decodes back to a quote inside
+    // an attribute and would let a crafted value break out into script. Device
+    // IDs are chosen by whoever uploads, so they count as untrusted too.
     document.addEventListener('click', function (ev) {
+        var du = ev.target.closest && ev.target.closest('[data-drill-user]');
+        if (du) { drillIntoUser(du.getAttribute('data-drill-user')); return; }
         var mp = ev.target.closest && ev.target.closest('[data-mark-paid]');
         if (mp) { markBountyPaid(mp.getAttribute('data-mark-paid'), mp.getAttribute('data-tranche'), mp.getAttribute('data-amount')); return; }
         var cr = ev.target.closest && ev.target.closest('[data-credit]');
@@ -1998,7 +2001,7 @@
         usersData.forEach((row, i) => {
             const clickable = canDrillInto(row.user);
             html += '<tr style="' + (clickable ? 'cursor:pointer;' : 'cursor:default;') + '"' +
-                (clickable ? ' onclick="drillIntoUser(\'' + escapeHtml(row.user) + '\')"' : '') + '>' +
+                (clickable ? ' data-drill-user="' + escapeHtml(row.user) + '"' : '') + '>' +
                 '<td>' + (i + 1) + '</td>' +
                 '<td class="user-hash" title="' + escapeHtml(row.user) + '">' + escapeHtml(_isGuest ? 'Contributor ' + (i + 1) : displayName(row.user)) + '</td>' +
                 '<td class="align-right">' + fmt(row.sessions) + '</td>' +
