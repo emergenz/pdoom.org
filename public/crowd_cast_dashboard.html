@@ -849,6 +849,9 @@
         @media (max-width: 900px) { .my-stats.outline-box { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 560px) { .my-stats.outline-box { gap: 16px 20px; padding: 20px; } .my-stats .stat-row .card-value { font-size: 26px; } }
         .stat-meta .tag:not(:empty) { font-size: inherit; }
+        /* A participant's name linking to their page (?person=cc_123); see personLink. */
+        a.person-link { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--rule-strong); }
+        a.person-link:hover { border-bottom: 1px solid currentColor; }
 
         /* Usable hours card (PDOOM-1917): an estimate, explained on hover or tap. Hidden
            unless the API returns a card for the signed-in participant. */
@@ -2205,6 +2208,68 @@
 
     /* Participants list (with work profiles) for the per-person view; fetched once. */
     var _profileParticipantsPromise = null;
+    /* ---- Person links (admins) ----
+       A participant's name in the Decide, Payouts and Participants tabs links to
+       ?person=cc_123, so a click (new tab) or a middle click opens that person's
+       page: the All users detail view with heatmap, activity summaries and work
+       profile. The link is resolved after sign-in, in openPersonFromUrl. */
+    function personLink(pid, name) {
+        var label = escapeHtml(name || pid || '');
+        if (typeof pid !== 'string' || !/^cc_\d+$/.test(pid)) return label;
+        return '<a class="person-link" href="?person=' + encodeURIComponent(pid) + '" target="_blank" rel="noopener"'
+            + ' title="Open in a new tab: activity summaries and work profile">' + label + '</a>';
+    }
+    /* Rows and labels around a name have their own click handlers (select, expand).
+       A click on the name should only open the link, so stop the event before those
+       handlers run. stopPropagation does not cancel the link's own navigation. */
+    document.addEventListener('click', function(e) {
+        var a = e.target && e.target.closest ? e.target.closest('a.person-link') : null;
+        if (a) e.stopPropagation();
+    }, true);
+    var _personParam = (function() {
+        try { return (new URLSearchParams(location.search).get('person') || '').trim(); } catch (e) { return ''; }
+    })();
+    function personPageNote(text) {
+        var view = document.getElementById('all-users-view');
+        if (!view) return;
+        var el = document.getElementById('person-link-note');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'person-link-note';
+            el.style.cssText = 'font-size:13px;color:var(--bad);border:1px solid var(--bad);padding:8px 12px;margin:0 0 16px;';
+            view.insertBefore(el, view.firstChild);
+        }
+        el.textContent = text;
+    }
+    /* ?person=cc_123 -> participant -> their sign-up and recorder emails -> the
+       recorder accounts behind those emails -> the merged All users row -> drillIntoUser.
+       The same matching as renderUserWorkProfile, the other way round. */
+    function openPersonFromUrl() {
+        var pid = _personParam;
+        _personParam = '';
+        if (!pid || !_isAdmin) return;
+        switchTab('all');
+        loadProfileParticipants().then(function(list) {
+            var p = (list || []).find(function(x) { return x.participant_id === pid; });
+            if (!p) { personPageNote('No participant ' + pid + '.'); return; }
+            document.title = (p.name || pid) + ' · crowd-cast';
+            var emails = {};
+            [p.email].concat(p.recorder_emails || []).forEach(function(e) { if (e) emails[String(e).toLowerCase()] = true; });
+            var row = usersData.find(function(r) {
+                return (r.uuids || [r.user]).some(function(u) {
+                    var e = (_cachedUserNames[u] || {}).email;
+                    return !!e && !!emails[String(e).toLowerCase()];
+                });
+            });
+            if (!row) {
+                personPageNote((p.name || pid) + ' (' + pid + '): no recordings from a recorder account linked to them ('
+                    + Object.keys(emails).join(', ') + ').');
+                return;
+            }
+            drillIntoUser(row.user);
+        }).catch(function(e) { personPageNote('Could not load participants: ' + ((e && e.message) || e)); });
+    }
+
     function loadProfileParticipants() {
         if (_lastOnboardParticipants && _lastOnboardParticipants.length) return Promise.resolve(_lastOnboardParticipants);
         if (!_profileParticipantsPromise) {
@@ -3831,7 +3896,7 @@
             var tdH = 'padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--rule);color:var(--faint);';
             html += '<tr style="background:var(--paper-soft);">';
             html += '<td style="' + tdH + '"></td>';
-            html += '<td style="' + tdH + 'font-size:13px;">' + escapeHtml(hp.name || hp.participant_id) + '</td>';
+            html += '<td style="' + tdH + 'font-size:13px;">' + personLink(hp.participant_id, hp.name || hp.participant_id) + '</td>';
             html += '<td style="' + tdH + '">' + escapeHtml(hp.period_start) + ' to ' + escapeHtml(hp.period_end) + '</td>';
             html += '<td style="' + tdH + '">' + htype + '</td>';
             html += '<td style="' + tdH + 'text-align:right;font-size:13px;">' + hp.days + '</td>';
@@ -4119,7 +4184,7 @@
         var bg = worst === 'overdue' ? 'var(--bad-bg)' : worst === 'soon' ? 'var(--warn-bg)' : 'var(--paper)';
         var html = '<div style="border:1px solid var(--rule);background:' + bg + ';padding:10px 14px;">';
         html += '<div style="display:flex;gap:10px;align-items:baseline;margin-bottom:4px;">';
-        html += '<div style="font-size:13px;font-weight:600;color:var(--ink);">' + escapeHtml(g.name)
+        html += '<div style="font-size:13px;font-weight:600;color:var(--ink);">' + (g.premium ? escapeHtml(g.name) : personLink(g.key, g.name))
             + (g.premium ? ' <span style="background:var(--steel);color:var(--paper);font-size:11.5px;font-weight:600;padding:1px 5px;border-radius:2px;vertical-align:1px;">Referrer</span>' : '')
             + riskChips(g.risk, g.reasons) + '</div>';
         html += '<div style="margin-left:auto;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;">' + _fmtCurTotals(_payoutCurTotals(_ids(rows))) + '</div>';
@@ -4275,7 +4340,7 @@
             var st = withStatus && _batchStatus ? _batchStatus[z.p.participant_id] : '';
             return '<label style="display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule);cursor:pointer;">'
                 + '<input type="checkbox" class="' + cls + '" data-id="' + escapeHtml(z.p.payout_id) + '" checked>'
-                + '<span style="font-size:13px;font-weight:600;min-width:170px;">' + escapeHtml(z.g.name) + riskChips(z.g.risk, z.g.reasons)
+                + '<span style="font-size:13px;font-weight:600;min-width:170px;">' + (z.g.premium ? escapeHtml(z.g.name) : personLink(z.p.participant_id, z.g.name)) + riskChips(z.g.risk, z.g.reasons)
                 + (st ? ' <span style="font-weight:400;color:var(--muted);">' + escapeHtml(st) + '</span>' : '') + '</span>'
                 + '<span style="font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:170px;">' + escapeHtml(z.p.period_start) + ' to ' + escapeHtml(z.p.period_end) + ' · ' + _rowTypeLabel(z.p) + '</span>'
                 + '<span style="font-size:12.5px;line-height:1.4;' + (z.p.participant_note ? '' : 'color:var(--faint);') + '">' + (z.p.participant_note ? escapeHtml(z.p.participant_note) : 'No note') + '</span>'
@@ -4987,7 +5052,7 @@
         var tags = (r.risk_tags || []).map(function(t) {
             return ' <span style="font-size:11px;padding:1px 6px;border:1px solid var(--bad);color:var(--bad);border-radius:2px;">' + escapeHtml(t) + '</span>';
         }).join('');
-        var who = '<div style="font-weight:500;">' + escapeHtml(r.name || r.participant_id) + ' <span style="color:var(--faint);font-weight:400;">' +
+        var who = '<div style="font-weight:500;">' + personLink(r.participant_id, r.name || r.participant_id) + ' <span style="color:var(--faint);font-weight:400;">' +
                   escapeHtml(r.participant_id || '') + '</span>' + tags + '</div>' +
                   (r.work ? '<div style="font-size:12px;color:var(--faint);max-width:52ch;">' + escapeHtml(r.work) + '</div>' : '');
         var what = '<div>' + escapeHtml(decidePeriod(r)) + (r.type === 'trial' ? ' · trial week' : r.type === 'partial' ? ' · partial month' : '') + '</div>' +
@@ -5608,7 +5673,7 @@
             html += '<tr>';
             html += '<td style="' + tdStyle + 'text-align:center;cursor:pointer;"><span class="onboard-expand-btn" data-idx="' + i + '" style="font-size:14px;font-weight:600;color:var(--ink);user-select:none;">+</span></td>';
             html += '<td style="' + tdStyle + '"><span class="status-dot" style="background:' + dotColor + ';"></span><span style="font-size:13px;font-weight:500;color:' + dotColor + ';">' + escapeHtml(p.status) + '</span></td>';
-            html += '<td style="' + tdStyle + 'font-size:13px;">' + escapeHtml(p.name || '')
+            html += '<td style="' + tdStyle + 'font-size:13px;">' + personLink(p.participant_id, p.name || '')
                 + riskChips(p.risk_tags, p.risk_reasons)
                 + (p.holder_mismatch ? ' <span title="The bank account holder name does not match this participant\'s name. Check whose account it is before approving or paying." style="font-size:13px;font-weight:500;color:var(--bad);border:1px solid var(--bad);padding:1px 4px;margin-left:4px;white-space:nowrap;">Holder differs</span>' : '')
                 + '</td>';
@@ -5934,7 +5999,8 @@
             if (window._lastMeta) render(window._lastMeta);
             var startMails = _isAdmin && _mailsStartHash;
             _mailsStartHash = false;
-            switchTab(startMails ? 'mails' : 'my');
+            switchTab(startMails ? 'mails' : (_isAdmin && _personParam ? 'all' : 'my'));
+            if (_isAdmin && _personParam) openPersonFromUrl();
         } catch (err) {
             console.warn('Auth fetch failed:', err);
         }
