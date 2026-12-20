@@ -5263,7 +5263,7 @@
         var sym = { EUR: '€', GBP: '£', USD: '$' };
         var curs = Object.keys(t.byCur).sort();
         if (!curs.length) return '$0.00';
-        var parts = curs.map(function(c){ return (sym[c] || (c + ' ')) + t.byCur[c].toFixed(2); });
+        var parts = curs.map(function(c){ return (sym[c] || (escapeHtml(c) + ' ')) + t.byCur[c].toFixed(2); });
         var s = parts.join(' + ');
         if (curs.length > 1) s += ' (~$' + t.usd.toFixed(2) + ')';
         return s;
@@ -7476,7 +7476,7 @@
             var field = function(label, val){
                 if (!val) return '';
                 return '<div style="margin-bottom:10px;"><div style="font-size:13px;font-weight:500;color:var(--faint);margin-bottom:3px;">'
-                     + label + '</div><div style="font-size:13px;line-height:1.55;color:var(--ink);white-space:pre-wrap;">' + esc(val) + '</div></div>';
+                     + esc(label) + '</div><div style="font-size:13px;line-height:1.55;color:var(--ink);white-space:pre-wrap;">' + esc(val) + '</div></div>';
             };
             d += field('What they work on', a.work_summary || a.blurb);
             d += field('Why the agent said ' + (a.tier || 'that'), a.reasoning);
