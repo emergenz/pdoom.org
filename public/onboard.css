@@ -23,7 +23,7 @@
 }
 
 :root {
-  --paper: #f0ece3;
+  --paper: #ffffff;
   --bg2: #e8e3d9;
   --ink: #0b1015;
   --fg1: #0b1015;
@@ -185,7 +185,7 @@ select {
   border-bottom: 1px solid rgba(11, 16, 21, 0.14);
   box-shadow: 0 7px 18px rgba(11, 16, 21, 0.08);
   color: var(--ink);
-  background: rgba(240, 236, 227, 0.96);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
 }
@@ -557,7 +557,7 @@ main {
   overflow: hidden;
   border-top: 0;
   border-radius: 4px;
-  color: #f0ece3;
+  color: #ffffff;
   background: var(--ink);
   isolation: isolate;
 }
@@ -634,7 +634,7 @@ main {
 .footer-legal > div { display: flex; flex-direction: column; }
 
 .footer-sprind { display: block; width: max-content; }
-.footer-sprind:focus-visible { outline: 2px solid #f0ece3; outline-offset: 2px; }
+.footer-sprind:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .footer-sprind img {
   display: block;
   width: 104px;

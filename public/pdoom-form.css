@@ -29,8 +29,8 @@
   color-scheme: light;
   --black: #0b1015;
   --black-soft: #171d22;
-  --white: #f0ece3;
-  --off-white: #e5e0d6;
+  --white: #ffffff;
+  --off-white: #f0ece3;
   --muted-white: #c9c5bc;
   --steel-dark: #506777;
   --ink: #0b1015;
@@ -175,7 +175,7 @@ html.paid-announcement-dismissed .site-announcement { display: none; }
   gap: 26px;
   padding: 0 var(--gutter);
   color: var(--ink);
-  background: rgba(240, 236, 227, 0.96);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
   transition: box-shadow 360ms ease;
