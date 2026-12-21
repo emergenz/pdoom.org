@@ -4,7 +4,7 @@
   --careers-muted: rgba(11, 16, 21, 0.62);
   min-height: 100svh;
   color: var(--ink, #0b1015);
-  background: var(--white, #f0ece3);
+  background: var(--white, #ffffff);
 }
 
 .careers-shell {
