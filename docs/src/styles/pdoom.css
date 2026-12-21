@@ -25,8 +25,8 @@
 :root {
   --pd-black: #0b1015;
   --pd-black-soft: #171d22;
-  --pd-paper: #f0ece3;
-  --pd-paper-soft: #e5e0d6;
+  --pd-paper: #ffffff;
+  --pd-paper-soft: #f0ece3;
   --pd-muted: #c9c5bc;
   --pd-steel: #738797;
   --pd-steel-dark: #506777;
@@ -173,6 +173,11 @@ site-search button {
 
 site-search button:hover {
   border-color: var(--pd-signal);
+}
+
+/* The Cmd+K dialog paints from --sl-color-gray-6 (beige in light mode). */
+site-search dialog {
+  background-color: var(--sl-color-black);
 }
 
 .social-icons a {

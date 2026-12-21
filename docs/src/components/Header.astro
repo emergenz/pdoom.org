@@ -13,10 +13,10 @@ const shouldRenderSearch =
 <div class="docs-header">
   <aside class="site-announcement" aria-label="Paid data collection" data-nosnippet>
     <a href="/careers/paid-data-collection/">
-      <span>We pay <strong>$1,000/month</strong> to record your screen for AI research</span>
+      <span>We pay $1,000/month to record your screen for AI research <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
     </a>
     <button type="button" aria-label="Dismiss announcement" title="Dismiss announcement" data-dismiss-paid-announcement>
-      <span aria-hidden="true">×</span>
+      <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
     </button>
   </aside>
   <div class="docs-nav">
@@ -55,8 +55,8 @@ const shouldRenderSearch =
       position: relative;
       height: var(--pd-announcement-height);
       color: #fff;
-      background: var(--pd-signal);
-      border-bottom: 1px solid rgba(11, 16, 21, 0.28);
+      background: var(--pd-black);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
 
     .site-announcement a {
@@ -98,12 +98,30 @@ const shouldRenderSearch =
     .site-announcement button:hover,
     .site-announcement button:focus-visible {
       color: #fff;
-      background: rgba(11, 16, 21, 0.15);
+      background: rgba(255, 255, 255, 0.1);
     }
 
     .site-announcement button:focus-visible {
       outline-color: #fff;
       outline-offset: -2px;
+    }
+
+    .site-announcement a svg {
+      display: inline;
+      margin-left: 6px;
+      vertical-align: -3px;
+      opacity: 0.8;
+      transition: transform 100ms ease-out, opacity 100ms ease-out;
+    }
+
+    .site-announcement a:hover svg,
+    .site-announcement a:focus-visible svg {
+      opacity: 1;
+      transform: translateX(3px);
+    }
+
+    .site-announcement button svg {
+      display: block;
     }
 
     :global(html.paid-announcement-dismissed) .site-announcement {
@@ -117,7 +135,7 @@ const shouldRenderSearch =
 
     .site-announcement a:hover,
     .site-announcement a:focus-visible {
-      background: rgba(11, 16, 21, 0.1);
+      background: rgba(255, 255, 255, 0.06);
       text-decoration: underline;
       text-decoration-thickness: 1px;
       text-underline-offset: 3px;

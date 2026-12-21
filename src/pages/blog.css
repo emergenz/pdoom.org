@@ -185,7 +185,7 @@
   width: 100%;
   max-width: none;
   padding-block: 72px 58px;
-  background: #e5e0d6;
+  background: var(--off-white);
 }
 
 .blog-archive-section > * {

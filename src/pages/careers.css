@@ -4,7 +4,7 @@
   --careers-muted: rgba(11, 16, 21, 0.62);
   min-height: 100svh;
   color: var(--ink, #0b1015);
-  background: var(--white, #f0ece3);
+  background: var(--white, #ffffff);
 }
 
 .careers-shell {
@@ -328,7 +328,7 @@
 .career-facts .career-facts-apply {
   width: 100%;
   margin-top: 26px;
-  color: var(--off-white, #e5e0d6);
+  color: var(--off-white, #f0ece3);
   background: var(--ink, #0b1015);
   border-color: var(--ink, #0b1015);
 }
@@ -353,7 +353,7 @@
 
 .career-facts-apply:hover,
 .career-facts-apply:focus-visible {
-  color: var(--off-white, #e5e0d6);
+  color: var(--off-white, #f0ece3);
   background: var(--signal, #b7361e);
 }
 

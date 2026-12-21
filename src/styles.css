@@ -25,14 +25,14 @@
 :root {
   --black: #0b1015;
   --black-soft: #171d22;
-  --white: #f0ece3;
+  --white: #ffffff;
   --pure-white: #ffffff;
-  --off-white: #e5e0d6;
+  --off-white: #f0ece3;
   --muted-white: #c9c5bc;
   --green: #738797;
   --green-light: #95a2ac;
   --steel-dark: #506777;
-  --lavender: #f0ece3;
+  --lavender: #ffffff;
   --ink: #0b1015;
   --horizon: #c9b19f;
   --signal: #b7361e;
@@ -402,7 +402,7 @@ ul {
 
 .site-header--light {
   color: var(--ink);
-  background: rgba(240, 236, 227, 0.96);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(15px);
 }
 

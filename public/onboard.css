@@ -23,7 +23,7 @@
 }
 
 :root {
-  --paper: #f0ece3;
+  --paper: #ffffff;
   --bg2: #e8e3d9;
   --ink: #0b1015;
   --fg1: #0b1015;
@@ -87,8 +87,8 @@ body {
   position: relative;
   min-height: 38px;
   color: #fff;
-  background: var(--ember);
-  border-bottom: 1px solid rgba(11, 16, 21, 0.28);
+  background: var(--ink);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .site-announcement a {
@@ -129,13 +129,27 @@ body {
 .site-announcement button:hover,
 .site-announcement button:focus-visible {
   color: #fff;
-  background: rgba(11, 16, 21, 0.15);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .site-announcement button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -2px;
 }
+
+.site-announcement a svg {
+  display: inline;
+  margin-left: 6px;
+  vertical-align: -3px;
+  opacity: 0.8;
+  transition: transform 100ms ease-out, opacity 100ms ease-out;
+}
+.site-announcement a:hover svg,
+.site-announcement a:focus-visible svg {
+  opacity: 1;
+  transform: translateX(3px);
+}
+.site-announcement button svg { display: block; }
 
 html.paid-announcement-dismissed .site-announcement {
   display: none;
@@ -148,7 +162,7 @@ html.paid-announcement-dismissed .site-announcement {
 
 .site-announcement a:hover,
 .site-announcement a:focus-visible {
-  background: rgba(11, 16, 21, 0.1);
+  background: rgba(255, 255, 255, 0.06);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -185,7 +199,7 @@ select {
   border-bottom: 1px solid rgba(11, 16, 21, 0.14);
   box-shadow: 0 7px 18px rgba(11, 16, 21, 0.08);
   color: var(--ink);
-  background: rgba(240, 236, 227, 0.96);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
 }
@@ -557,7 +571,7 @@ main {
   overflow: hidden;
   border-top: 0;
   border-radius: 4px;
-  color: #f0ece3;
+  color: #ffffff;
   background: var(--ink);
   isolation: isolate;
 }
@@ -634,7 +648,7 @@ main {
 .footer-legal > div { display: flex; flex-direction: column; }
 
 .footer-sprind { display: block; width: max-content; }
-.footer-sprind:focus-visible { outline: 2px solid #f0ece3; outline-offset: 2px; }
+.footer-sprind:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .footer-sprind img {
   display: block;
   width: 104px;
