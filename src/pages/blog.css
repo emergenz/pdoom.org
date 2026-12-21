@@ -185,7 +185,7 @@
   width: 100%;
   max-width: none;
   padding-block: 72px 58px;
-  background: #e5e0d6;
+  background: #f0ece3;
 }
 
 .blog-archive-section > * {
@@ -678,7 +678,7 @@
 
 .blog-article-body pre[style*="--ash-100"] {
   color: var(--ink);
-  background: var(--off-white) !important;
+  background: #f0ece3 !important;
   border-color: rgba(11, 16, 21, 0.18) !important;
 }
 
