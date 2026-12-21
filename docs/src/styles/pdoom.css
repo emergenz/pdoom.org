@@ -175,6 +175,11 @@ site-search button:hover {
   border-color: var(--pd-signal);
 }
 
+/* The Cmd+K dialog paints from --sl-color-gray-6 (beige in light mode). */
+site-search dialog {
+  background-color: var(--sl-color-black);
+}
+
 .social-icons a {
   color: var(--sl-color-gray-3);
 }
