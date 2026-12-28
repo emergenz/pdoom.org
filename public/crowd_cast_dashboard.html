@@ -3233,8 +3233,12 @@
        ================================================================= */
     const ROLES_API = DASHBOARD_API.replace('/dashboard', '/roles');
 
+    function hoursText(h) { return h === null ? '?' : fmtDec(h, 1) + 'h'; }
+
     /** Compute participant status and stats from per_user_daily data. */
     function computeParticipantStats(emailOrEmails) {
+        /* No metadata file: hours are unknown, not zero. */
+        if (!window._lastMeta) return { status: 'unknown', last7dHours: null, prior7dHours: null, lastActive: 'unknown', idleDays: null };
         var perUserDaily = (window._lastMeta && window._lastMeta.per_user_daily) || {};
         /* Accept a single email or a list (onboarding email + linked recorder emails) */
         var emailList = Array.isArray(emailOrEmails) ? emailOrEmails : [emailOrEmails];
@@ -3326,13 +3330,16 @@
     }
 
     function statusDotColor(status) {
+        if (status === 'unknown') return 'var(--rule-strong)';
         if (status === 'red') return 'var(--bad)';
         if (status === 'orange') return 'var(--warn)';
         return 'var(--ok)';
     }
 
     function renderParticipantsView() {
-        if (!_isAdmin || !window._lastMeta) return;
+        /* No metadata check here: this tab comes from the API, and the metadata
+           file has not been public since Dec 23, so waiting for it left the tab blank. */
+        if (!_isAdmin) return;
         var container = document.getElementById('participants-view');
 
         var participants = [];
@@ -3579,8 +3586,8 @@
             html += '<td style="padding:7px 12px;font-size:13px;border-bottom:1px solid var(--rule);"><span class="status-dot" style="background:' + dotColor + ';"></span></td>';
             html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--rule);">' + escapeHtml(name) + '</td>';
             html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);border-bottom:1px solid var(--rule);">' + escapeHtml(email) + '</td>';
-            html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;text-align:right;border-bottom:1px solid var(--rule);">' + fmtDec(stats.last7dHours, 1) + 'h</td>';
-            html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;text-align:right;border-bottom:1px solid var(--rule);">' + fmtDec(stats.prior7dHours, 1) + 'h</td>';
+            html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;text-align:right;border-bottom:1px solid var(--rule);">' + hoursText(stats.last7dHours) + '</td>';
+            html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;text-align:right;border-bottom:1px solid var(--rule);">' + hoursText(stats.prior7dHours) + '</td>';
             html += '<td style="padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--rule);">' + escapeHtml(stats.lastActive) + '</td>';
             html += '<td style="padding:7px 12px;font-size:13px;border-bottom:1px solid var(--rule);"><a href="#" class="participant-remove-btn" data-email="' + escapeHtml(email) + '" style="color:var(--bad);font-size:13px;font-variant-numeric:tabular-nums;text-decoration:none;border-bottom:1px solid var(--bad);">Remove</a></td>';
             html += '</tr>';
@@ -5340,7 +5347,10 @@
         fetch(ONBOARD_API + '/participants', {
             headers: { 'Authorization': 'Bearer ' + _authToken }
         })
-        .then(function(resp) { return resp.json(); })
+        .then(function(resp) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.json();
+        })
         .then(function(data) {
             var all = data.participants || [];
             var reviewDiv = document.getElementById('pending-review');
@@ -5574,7 +5584,12 @@
                 });
             });
         })
-        .catch(function(err) { console.error('Fetch pending failed:', err); });
+        .catch(function(err) {
+            console.error('Fetch pending failed:', err);
+            var box = document.getElementById('pending-review');
+            if (box) box.innerHTML = '<div class="outline-box" style="padding:20px;"><p class="error-text">Failed to load participants: ' +
+                escapeHtml(String((err && err.message) || err)) + '</p></div>';
+        });
     }
 
     /* Minimal markdown for work profiles: **bold**, `code`, "- " bullets, paragraphs. Escapes first. */
@@ -5679,8 +5694,8 @@
                 + '</td>';
             html += '<td style="' + tdStyle + 'color:var(--muted);">' + escapeHtml(p.email || '') + '</td>';
             html += '<td style="' + tdStyle + 'max-width:320px;font-size:13px;line-height:1.4;color:' + (p.work_oneliner ? 'var(--ink)' : 'var(--faint)') + ';">' + escapeHtml(p.work_oneliner || '--') + '</td>';
-            html += '<td style="' + tdStyle + 'text-align:right;">' + fmtDec(stats.last7dHours, 1) + 'h</td>';
-            html += '<td style="' + tdStyle + 'text-align:right;">' + fmtDec(stats.prior7dHours, 1) + 'h</td>';
+            html += '<td style="' + tdStyle + 'text-align:right;">' + hoursText(stats.last7dHours) + '</td>';
+            html += '<td style="' + tdStyle + 'text-align:right;">' + hoursText(stats.prior7dHours) + '</td>';
             html += '<td style="' + tdStyle + '">' + escapeHtml(stats.lastActive) + '</td>';
             html += '<td style="' + tdStyle + '"><span style="font-size:13px;font-weight:500;color:' + agreementColor + ';">' + agreementLabel + '</span></td>';
 
@@ -7370,7 +7385,7 @@
         h += '<p style="color:var(--muted);font-size:13px;margin:0 0 16px;">Everyone who ever applied, whatever happened to them. Read-only: decisions still happen on the <b>Review</b> tab, where the drafted email and the 10-minute undo live.</p>';
         if (_appsTrimmed) {
             h += '<div style="border:1px solid var(--warn);color:var(--warn);padding:8px 10px;margin-bottom:14px;font-size:13px;">'
-               + 'The list outgrew the response limit, so summaries and reasoning are cut to 240 characters here. Nothing is lost in the database.</div>';
+               + 'The list outgrew the response limit, so summaries and reasoning are shortened here. Nothing is lost in the database.</div>';
         }
 
         /* Filter chips, each with its count. Counts come from the full set, not
