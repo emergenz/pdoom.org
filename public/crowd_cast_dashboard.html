@@ -1209,6 +1209,8 @@
     // Override via ?url=<encoded_url> query param, e.g.:
     //   index.html?url=https://my-bucket.s3.us-east-1.amazonaws.com/metadata.json
     const METADATA_URL = 'https://crowd-cast-bucket.s3.us-east-1.amazonaws.com/metadata_dashboard.json';
+    // Daily ratings {cc_id: {date: {h, u}}}. Empty here; the local dashboard's build sets it.
+    const QUALITY_URL = '';
     const DASHBOARD_API = 'https://ob3iugfiy2.execute-api.us-east-1.amazonaws.com/v1/dashboard';
     const GOOGLE_CLIENT_ID = '176488555898-29d645eudorth0i0k29keboctl92j5jm.apps.googleusercontent.com';
 
@@ -2261,6 +2263,10 @@
                     return !!e && !!emails[String(e).toLowerCase()];
                 });
             });
+            if (!row && !window._lastMeta) {
+                personPageNote((p.name || pid) + ' (' + pid + '): recording data could not be loaded, so this page cannot show their recordings.');
+                return;
+            }
             if (!row) {
                 personPageNote((p.name || pid) + ' (' + pid + '): no recordings from a recorder account linked to them ('
                     + Object.keys(emails).join(', ') + ').');
@@ -4970,7 +4976,8 @@
         if (!_isAdmin) return;
         var el = document.getElementById('decide-view');
         if (!_decideData) el.innerHTML = '<div class="outline-box" style="padding:24px;font-size:13px;color:var(--faint);">Loading…</div>';
-        priceApi('price-status').then(function(d) {
+        Promise.all([priceApi('price-status'), loadQualityDays()]).then(function(res) {
+            var d = res[0];
             if (d.error) { el.innerHTML = '<div class="outline-box" style="padding:24px;font-size:13px;color:var(--bad);">' + escapeHtml(d.error) + '</div>'; return; }
             _decideData = d;
             paintDecide(msg);
@@ -5049,12 +5056,38 @@
         wireDecide(el);
     }
 
+    /* Trial weeks never get usable_wk on the row, so add up the daily ratings.
+       Same days as decideEnded: a trial's period_end is exclusive. */
+    var _qualityDays = null, _qualityPromise = null;
+    function loadQualityDays() {
+        if (!QUALITY_URL) return Promise.resolve(null);
+        if (!_qualityPromise) {
+            _qualityPromise = fetch(QUALITY_URL).then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(function(d) { _qualityDays = d; return d; })
+                .catch(function(err) { _qualityPromise = null; console.warn('Failed to load ratings:', err); return null; });
+        }
+        return _qualityPromise;
+    }
+    function decideRatedHours(r) {
+        if (!_qualityDays) return 'not rated yet';
+        var days = _qualityDays[r.participant_id] || {}, from = String(r.period_start || '').slice(0, 10), to = String(r.period_end || '').slice(0, 10);
+        var rec = 0, usable = 0, open = 0;
+        Object.keys(days).forEach(function(d) {
+            if (d < from || (r.type === 'trial' ? d >= to : d > to)) return;
+            var h = Number(days[d].h) || 0;
+            rec += h;
+            if (typeof days[d].u === 'number') usable += h * days[d].u; else open += h;
+        });
+        if (!rec) return 'no recordings in this period';
+        return usable.toFixed(1) + ' usable h of ' + rec.toFixed(1) + ' recorded' + (open >= 0.05 ? ' (' + open.toFixed(1) + ' h not rated yet)' : '');
+    }
+
     function decideRowHtml(r, kind) {
         var cur = r.currency || 'USD', id = escapeHtml(r.payout_id);
         var has = function(x) { return x !== null && x !== undefined; };
         var hours = has(r.usable_wk)
             ? Number(r.usable_wk).toFixed(1) + ' usable h/wk' + (has(r.recorded_wk) ? ' of ' + Number(r.recorded_wk).toFixed(1) : '')
-            : 'not rated yet';
+            : decideRatedHours(r);
         var dueCol = has(r.days_left) && r.days_left <= 14 ? 'var(--bad)' : 'var(--muted)';
         var tags = (r.risk_tags || []).map(function(t) {
             return ' <span style="font-size:11px;padding:1px 6px;border:1px solid var(--bad);color:var(--bad);border-radius:2px;">' + escapeHtml(t) + '</span>';
@@ -7723,13 +7756,31 @@
        (~2.7 MB) is fetched only once someone signs in. */
     const PUBLIC_METADATA_URL = 'https://crowd-cast-bucket.s3.us-east-1.amazonaws.com/metadata_public.json';
     var _fullMetaPromise = null;
+    /* One line above the tabs when the recording data is missing or old. */
+    function dataNote(text) {
+        var el = document.getElementById('data-note');
+        if (!text) { if (el) el.remove(); return; }
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'data-note';
+            el.style.cssText = 'font-size:13px;color:var(--warn);border:1px solid var(--warn);padding:8px 12px;margin:0 0 16px;';
+            var tabs = document.getElementById('dashboard-tabs');
+            tabs.parentNode.insertBefore(el, tabs);
+        }
+        el.textContent = text;
+    }
     function loadFullMeta() {
         if (!_fullMetaPromise) {
             _fullMetaPromise = fetch(METADATA_URL).then(function(r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
+                dataNote(r.headers.get('X-Data-Note') || '');
                 return r.json();
             }).then(function(meta) { window._lastMeta = meta; return meta; })
-              .catch(function(err) { _fullMetaPromise = null; console.warn('Failed to load metadata:', err); });
+              .catch(function(err) {
+                _fullMetaPromise = null;
+                console.warn('Failed to load metadata:', err);
+                dataNote('Recording data could not be loaded (' + ((err && err.message) || err) + '), so hours and person pages are missing. It does not mean nobody recorded.');
+              });
         }
         return _fullMetaPromise;
     }
