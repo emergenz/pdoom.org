@@ -58,7 +58,24 @@
       </div>
       <div class="field">
         <label for="heard">How did you hear about us? (optional)</label>
-        <input type="text" id="heard" name="heard" placeholder="a podcast, a flyer, a friend">
+        <select id="heard" name="heard" class="select-line">
+          <option value="">Please choose</option>
+          <option>LinkedIn</option>
+          <option>A friend or colleague</option>
+          <option>A flyer or poster</option>
+          <option>Web search or AI chat</option>
+          <option>X, a podcast or a blog</option>
+          <option value="other">Something else</option>
+        </select>
+      </div>
+      <div class="field" id="linkedin-field" hidden>
+        <label for="linkedin">Your LinkedIn profile</label>
+        <p class="hint" id="linkedin-hint">So we can match your application to any messages between us there.</p>
+        <input type="url" id="linkedin" name="linkedin" inputmode="url" autocapitalize="none" spellcheck="false" aria-describedby="linkedin-hint" placeholder="linkedin.com/in/your-name">
+      </div>
+      <div class="field" id="heard-other-field" hidden>
+        <label for="heard-other">Where did you hear about us? (optional)</label>
+        <input type="text" id="heard-other" name="heard-other" maxlength="280">
       </div>
       <div class="hp" aria-hidden="true">
         <label for="website">Leave this field empty</label>
@@ -83,6 +100,19 @@
   var btn = document.getElementById('submit');
   var blurb = document.getElementById('blurb');
   var btnLabel = document.getElementById('submit-label');
+  var heard = document.getElementById('heard');
+  var linkedin = document.getElementById('linkedin');
+  var heardOther = document.getElementById('heard-other');
+
+  /* LinkedIn asks for the profile link, "Something else" for a few words. */
+  function syncHeard() {
+    var isLinkedin = heard.value === 'LinkedIn';
+    document.getElementById('linkedin-field').hidden = !isLinkedin;
+    linkedin.required = isLinkedin;
+    document.getElementById('heard-other-field').hidden = heard.value !== 'other';
+  }
+  heard.addEventListener('change', syncHeard);
+  syncHeard(); // the browser may restore an earlier choice on reload
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -129,6 +159,12 @@
     var text = blurb.value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showErr('Please enter a valid email address.'); return; }
     if (text.length < 40) { showErr('Please tell us a bit more about your work, at least a couple of sentences.'); return; }
+    var profile = heard.value === 'LinkedIn' ? linkedin.value.trim() : '';
+    if (heard.value === 'LinkedIn' && !/^(https?:\/\/)?([a-z0-9-]+\.)*linkedin\.com\/in\/[^\/?#\s]+/i.test(profile)) {
+      showErr(profile ? "That doesn't look like a LinkedIn profile link. It should look like linkedin.com/in/your-name."
+        : 'Please add the link to your LinkedIn profile.');
+      return;
+    }
 
     btn.disabled = true;
     btnLabel.textContent = 'Sending…';
@@ -139,7 +175,8 @@
         name: document.getElementById('name').value.trim(),
         email: email,
         blurb: text,
-        heard_via: document.getElementById('heard').value.trim(),
+        heard_via: heard.value === 'other' ? (heardOther.value.trim() || 'Something else') : heard.value,
+        linkedin_url: profile,
         website: document.getElementById('website').value,
         ref: ref,
         elapsed_ms: Date.now() - started
