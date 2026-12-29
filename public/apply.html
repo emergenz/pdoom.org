@@ -161,8 +161,12 @@
     if (text.length < 40) { showErr('Please tell us a bit more about your work, at least a couple of sentences.'); return; }
     var profile = heard.value === 'LinkedIn' ? linkedin.value.trim() : '';
     if (heard.value === 'LinkedIn' && !/^(https?:\/\/)?([a-z0-9-]+\.)*linkedin\.com\/in\/[^\/?#\s]+/i.test(profile)) {
-      showErr(profile ? "That doesn't look like a LinkedIn profile link. It should look like linkedin.com/in/your-name."
+      showErr(profile ? "That doesn't look like a link to your LinkedIn profile. It should look like linkedin.com/in/your-name."
         : 'Please add the link to your LinkedIn profile.');
+      return;
+    }
+    if (/\/in\/me\/?([?#]|$)/i.test(profile)) { // opens the profile of whoever is signed in
+      showErr("linkedin.com/in/me only works for you. Please open your profile and copy the full link, like linkedin.com/in/your-name.");
       return;
     }
 
@@ -176,7 +180,7 @@
         email: email,
         blurb: text,
         heard_via: heard.value === 'other' ? (heardOther.value.trim() || 'Something else') : heard.value,
-        linkedin_url: profile,
+        linkedin_url: heard.value === 'LinkedIn' ? profile : undefined, // left out: the field was not shown
         website: document.getElementById('website').value,
         ref: ref,
         elapsed_ms: Date.now() - started
