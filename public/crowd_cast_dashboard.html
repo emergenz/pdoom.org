@@ -381,6 +381,55 @@
             display: inline-block;
         }
 
+        /* -- Hours graphs next to the heatmap (person page) -- */
+        .history-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 24px 36px;
+            align-items: flex-start;
+        }
+        .history-row > .heatmap-wrapper { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+        .history-graphs {
+            flex: 1 1 320px;
+            min-width: 0;
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+            gap: 24px 28px;
+        }
+        .history-graph { min-width: 0; }
+        .history-graph-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px 10px;
+            min-height: 28px;
+            margin-bottom: 6px;
+            font-size: 12.5px;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .history-graph-controls button {
+            font: inherit;
+            font-weight: 500;
+            padding: 3px 9px;
+            border: 1px solid var(--rule);
+            border-radius: 3px;
+            background: var(--paper);
+            color: var(--muted);
+            cursor: pointer;
+        }
+        .history-graph-controls button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+        .history-graph-controls button:disabled { opacity: 0.35; cursor: default; }
+        .history-graph-controls button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+        .history-range, .history-step { display: inline-flex; align-items: center; gap: 4px; }
+        .history-step[hidden] { display: none; }
+        .history-canvas { position: relative; height: 190px; }
+        .history-note { font-size: 12px; color: var(--faint); margin-top: 4px; }
+        @media (min-width: 900px) {
+            .history-row > .heatmap-wrapper { max-width: 45%; }
+        }
+
         @media (max-width: 560px) {
             .user-detail-stats {
                 grid-template-columns: repeat(2, 1fr);
@@ -1149,9 +1198,35 @@
                     </div>
                     <div class="user-detail-stats" id="user-detail-stats"></div>
                     <div id="user-weekly-summary" class="weekly-summary"></div>
-                    <div class="heatmap-wrapper">
-                        <span class="section-title">Contribution history</span>
-                        <div id="user-heatmap"></div>
+                    <div class="history-row">
+                        <div class="heatmap-wrapper">
+                            <span class="section-title">Contribution history</span>
+                            <div id="user-heatmap"></div>
+                        </div>
+                        <div class="history-graphs">
+                            <div class="history-graph">
+                                <span class="section-title">Hours per day</span>
+                                <div class="history-graph-controls">
+                                    <span class="history-range" id="user-hours-range" role="group" aria-label="Time range">
+                                        <button type="button" data-range="all">All</button>
+                                        <button type="button" data-range="month">Month</button>
+                                        <button type="button" data-range="week">Week</button>
+                                    </span>
+                                    <span class="history-step" id="user-hours-step" hidden>
+                                        <button type="button" id="user-hours-prev" aria-label="Earlier">&#9664;</button>
+                                        <button type="button" id="user-hours-next" aria-label="Later">&#9654;</button>
+                                    </span>
+                                    <span id="user-hours-label" aria-live="polite"></span>
+                                </div>
+                                <div class="history-canvas"><canvas id="user-hours-chart" role="img" aria-label="Recorded hours per day"></canvas></div>
+                            </div>
+                            <div class="history-graph">
+                                <span class="section-title">Visible hours per week</span>
+                                <div class="history-graph-controls"><span id="user-visible-label"></span></div>
+                                <div class="history-canvas"><canvas id="user-visible-chart" role="img" aria-label="Visible hours per week"></canvas></div>
+                                <div class="history-note" id="user-visible-note"></div>
+                            </div>
+                        </div>
                     </div>
                     <div class="activity-summaries" style="margin-top:20px;">
                         <span class="section-title">Activity summaries</span>
@@ -2162,6 +2237,11 @@
         /* Heatmap */
         renderHeatmap(userDaily);
 
+        /* Hours per day and visible hours per week, next to the heatmap */
+        _hoursRange = 'all';
+        renderHoursGraph(userDaily);
+        renderVisibleGraph(uuids, userDaily);
+
         /* Work profile (admins only), then activity summaries */
         renderUserWorkProfile(uuids);
         renderActivitySummaries(uuids);
@@ -2174,6 +2254,7 @@
         ensureSummaries(uuids).then(function(changed){
             if (!changed || _detailSummaryToken !== token) return;
             renderWeeklySummary(uuids, userDaily);
+            renderVisibleGraph(uuids, userDaily);
             renderActivitySummaries(uuids, undefined, true);   // keep a day pinned while they loaded
         });
     }
@@ -2818,6 +2899,159 @@
             legendHtml;
         var hmScroll = container.querySelector('.heatmap-scroll');
         if (hmScroll) hmScroll.scrollLeft = hmScroll.scrollWidth;
+    }
+
+    /* ---- Hours graphs next to the heatmap (person page) ---- */
+    var _hoursRange = 'all';      // 'all' | 'month' | 'week'
+    var _hoursAnchor = null;      // any day inside the month or week on screen
+    var _hoursDaily = {};
+    var _hoursChart = null, _visibleChart = null;
+
+    function _addDays(d, n) { var r = new Date(d); r.setDate(r.getDate() + n); return r; }
+    function _mondayOf(d) { return _addDays(d, -((d.getDay() + 6) % 7)); }
+    function _dayFromKey(key) { return new Date(key + 'T00:00:00'); }
+    function _todayStart() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+    function _shortDay(d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+    function _daySpan(a, b) { return _shortDay(a) + ' – ' + _shortDay(b) + ', ' + b.getFullYear(); }
+    function _recordedDays(userDaily) {
+        return Object.keys(userDaily).filter(function(k) { return userDaily[k].estimated_minutes > 0; }).sort();
+    }
+
+    function _hoursBarChart(canvasId, labels, values, color, tooltip) {
+        return new Chart(document.getElementById(canvasId).getContext('2d'), {
+            type: 'bar',
+            data: { labels: labels, datasets: [{ data: values, backgroundColor: color, maxBarThickness: 24,
+                borderRadius: labels.length > 60 ? 0 : { topLeft: 3, topRight: 3 } }] },
+            options: {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { display: false }, tooltip: { displayColors: false, callbacks: tooltip } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 12, font: { size: 11 } } },
+                    y: { beginAtZero: true, suggestedMax: 1, grid: { color: 'rgba(11, 16, 21, 0.08)' },
+                         title: { display: true, text: 'Hours', font: { size: 12, weight: '500' } }, ticks: { maxTicksLimit: 6 } },
+                },
+            },
+        });
+    }
+
+    /* Opens on the whole duration; Month and Week open on the last one with a recording. */
+    function renderHoursGraph(userDaily) {
+        _hoursDaily = userDaily;
+        var keys = _recordedDays(userDaily);
+        _hoursAnchor = keys.length ? _dayFromKey(keys[keys.length - 1]) : _todayStart();
+        document.querySelectorAll('#user-hours-range button').forEach(function(b) {
+            b.onclick = function() { _hoursRange = b.dataset.range; _drawHoursGraph(); };
+        });
+        document.getElementById('user-hours-prev').onclick = function() { _stepHours(-1); };
+        document.getElementById('user-hours-next').onclick = function() { _stepHours(1); };
+        _drawHoursGraph();
+    }
+
+    function _stepHours(dir) {
+        _hoursAnchor = _hoursRange === 'month'
+            ? new Date(_hoursAnchor.getFullYear(), _hoursAnchor.getMonth() + dir, 1)
+            : _addDays(_mondayOf(_hoursAnchor), 7 * dir);
+        _drawHoursGraph();
+    }
+
+    function _drawHoursGraph() {
+        if (_hoursChart) { _hoursChart.destroy(); _hoursChart = null; }
+        document.querySelectorAll('#user-hours-range button').forEach(function(b) {
+            b.setAttribute('aria-pressed', String(b.dataset.range === _hoursRange));
+        });
+        document.getElementById('user-hours-step').hidden = _hoursRange === 'all';
+        var label = document.getElementById('user-hours-label');
+        var keys = _recordedDays(_hoursDaily);
+        if (!keys.length) { label.textContent = 'No recordings'; return; }
+
+        var first = _dayFromKey(keys[0]), last = _dayFromKey(keys[keys.length - 1]);
+        var from = first, to = last, name;
+        if (_hoursRange === 'month') {
+            from = new Date(_hoursAnchor.getFullYear(), _hoursAnchor.getMonth(), 1);
+            to = new Date(from.getFullYear(), from.getMonth() + 1, 0);
+            name = from.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        } else if (_hoursRange === 'week') {
+            from = _mondayOf(_hoursAnchor);
+            to = _addDays(from, 6);
+            name = _daySpan(from, to);
+        } else {
+            name = _daySpan(from, to);
+        }
+        var today = _todayStart();
+        document.getElementById('user-hours-prev').disabled = from <= first;
+        document.getElementById('user-hours-next').disabled = to >= (last > today ? last : today);
+
+        var days = [];
+        for (var d = new Date(from); d <= to; d = _addDays(d, 1)) days.push(d);
+        var hours = days.map(function(day) { return ((_hoursDaily[localDateStr(day)] || {}).estimated_minutes || 0) / 60; });
+        var total = hours.reduce(function(a, b) { return a + b; }, 0);
+        label.textContent = name + ' · ' + fmtDec(total, 1) + 'h';
+
+        var labels = days.map(function(day) {
+            if (_hoursRange === 'week') return [day.toLocaleDateString('en-US', { weekday: 'short' }), String(day.getDate())];
+            return _hoursRange === 'month' ? String(day.getDate()) : _shortDay(day);
+        });
+        _hoursChart = _hoursBarChart('user-hours-chart', labels, hours, '#171d22', {
+            title: function(items) {
+                return items.length ? days[items[0].dataIndex].toLocaleDateString('en-US',
+                    { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '';
+            },
+            label: function(c) { return fmtDec(c.raw, 2) + 'h recorded'; },
+        });
+    }
+
+    /* Per week: recorded hours x visible share (daily summaries, weighted by
+       segments), the same sum as the "This week" line. A week with recordings but
+       no measured share gets no bar and is counted in the note, not shown as 0. */
+    function renderVisibleGraph(uuids, userDaily) {
+        if (_visibleChart) { _visibleChart.destroy(); _visibleChart = null; }
+        var label = document.getElementById('user-visible-label'), note = document.getElementById('user-visible-note');
+        note.textContent = '';
+        var keys = _recordedDays(userDaily);
+        if (!keys.length) { label.textContent = 'No recordings'; return; }
+
+        var weeks = [], byMonday = {};
+        var lastMonday = _mondayOf(_dayFromKey(keys[keys.length - 1]));
+        for (var m = _mondayOf(_dayFromKey(keys[0])); m <= lastMonday; m = _addDays(m, 7)) {
+            var w = { start: m, minutes: 0, visSum: 0, visCount: 0 };
+            weeks.push(w);
+            byMonday[localDateStr(m)] = w;
+        }
+        function weekOf(key) { return byMonday[localDateStr(_mondayOf(_dayFromKey(key)))]; }
+        keys.forEach(function(k) { weekOf(k).minutes += userDaily[k].estimated_minutes; });
+        uuids.forEach(function(uid) {
+            (_cachedSummaries[uid] || []).forEach(function(e) {
+                var wk = e.date && e.visible_fraction != null && e.segment_count ? weekOf(e.date) : null;
+                if (!wk) return;
+                wk.visSum += e.visible_fraction * e.segment_count;
+                wk.visCount += e.segment_count;
+            });
+        });
+        weeks.forEach(function(wk) {
+            wk.pct = wk.visCount ? Math.round(wk.visSum / wk.visCount * 100) : null;
+            wk.visible = !wk.minutes ? 0 : wk.pct === null ? null : wk.minutes / 60 * wk.pct / 100;
+        });
+        var unknown = weeks.filter(function(wk) { return wk.visible === null; }).length;
+        var measured = weeks.some(function(wk) { return wk.pct !== null; });
+        var total = weeks.reduce(function(a, wk) { return a + (wk.visible || 0); }, 0);
+        label.textContent = measured ? fmtDec(total, 1) + 'h visible in total' : 'No visibility data';
+        if (measured && unknown) note.textContent = 'No visibility data for ' + unknown + (unknown === 1 ? ' week' : ' weeks') + ' with recordings (no bar).';
+
+        _visibleChart = _hoursBarChart('user-visible-chart', weeks.map(function(wk) { return _shortDay(wk.start); }),
+            weeks.map(function(wk) { return wk.visible; }), '#506777', {
+            title: function(items) {
+                if (!items.length) return '';
+                var wk = weeks[items[0].dataIndex];
+                return _daySpan(wk.start, _addDays(wk.start, 6));
+            },
+            label: function(c) {
+                var wk = weeks[c.dataIndex];
+                if (!wk.minutes) return 'No recordings';
+                return [wk.visible === null ? 'Visible: no data' : fmtDec(wk.visible, 1) + 'h visible (' + wk.pct + '%)',
+                    fmtDec(wk.minutes / 60, 1) + 'h recorded'];
+            },
+        });
     }
 
     /* ---- Health panel ---- */
