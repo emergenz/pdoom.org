@@ -393,11 +393,20 @@
             flex: 1 1 320px;
             min-width: 0;
             margin-top: 20px;
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+            display: flex;
+            flex-wrap: wrap;
             gap: 24px 28px;
         }
-        .history-graph { min-width: 0; }
+        .history-graph { flex: 1 1 280px; min-width: 0; }
+        .history-graphs > .history-graph-controls { flex: 1 0 100%; margin-bottom: -8px; }
+        .history-total { margin: 2px 0 8px; font-size: 14px; color: var(--muted); }
+        .history-total strong {
+            font-size: 34px;
+            line-height: 1.15;
+            font-weight: 500;
+            color: var(--ink);
+            font-variant-numeric: tabular-nums;
+        }
         .history-graph-controls {
             display: flex;
             flex-wrap: wrap;
@@ -1204,36 +1213,27 @@
                             <div id="user-heatmap"></div>
                         </div>
                         <div class="history-graphs">
+                            <div class="history-graph-controls">
+                                <span class="history-range" id="user-range" role="group" aria-label="Time range for both graphs">
+                                    <button type="button" data-range="all">Total</button>
+                                    <button type="button" data-range="month">Month</button>
+                                    <button type="button" data-range="week">Week</button>
+                                </span>
+                                <span class="history-step" id="user-range-step" hidden>
+                                    <button type="button" id="user-range-prev" aria-label="Earlier">&#9664;</button>
+                                    <button type="button" id="user-range-next" aria-label="Later">&#9654;</button>
+                                </span>
+                                <span id="user-range-label" aria-live="polite"></span>
+                            </div>
                             <div class="history-graph">
                                 <span class="section-title">Hours per day</span>
-                                <div class="history-graph-controls">
-                                    <span class="history-range" id="user-hours-range" role="group" aria-label="Time range">
-                                        <button type="button" data-range="all">All</button>
-                                        <button type="button" data-range="month">Month</button>
-                                        <button type="button" data-range="week">Week</button>
-                                    </span>
-                                    <span class="history-step" id="user-hours-step" hidden>
-                                        <button type="button" id="user-hours-prev" aria-label="Earlier">&#9664;</button>
-                                        <button type="button" id="user-hours-next" aria-label="Later">&#9654;</button>
-                                    </span>
-                                    <span id="user-hours-label" aria-live="polite"></span>
-                                </div>
+                                <div class="history-total" id="user-hours-total"></div>
                                 <div class="history-canvas"><canvas id="user-hours-chart" role="img" aria-label="Recorded hours per day"></canvas></div>
                             </div>
                             <div class="history-graph">
-                                <span class="section-title">Visible hours per week</span>
-                                <div class="history-graph-controls">
-                                    <span class="history-range" id="user-visible-range" role="group" aria-label="Time range">
-                                        <button type="button" data-range="all">All</button>
-                                        <button type="button" data-range="month">Month</button>
-                                    </span>
-                                    <span class="history-step" id="user-visible-step" hidden>
-                                        <button type="button" id="user-visible-prev" aria-label="Earlier month">&#9664;</button>
-                                        <button type="button" id="user-visible-next" aria-label="Later month">&#9654;</button>
-                                    </span>
-                                    <span id="user-visible-label" aria-live="polite"></span>
-                                </div>
-                                <div class="history-canvas"><canvas id="user-visible-chart" role="img" aria-label="Visible hours per week"></canvas></div>
+                                <span class="section-title" id="user-visible-title">Visible hours per week</span>
+                                <div class="history-total" id="user-visible-total"></div>
+                                <div class="history-canvas"><canvas id="user-visible-chart" role="img" aria-label="Visible hours"></canvas></div>
                                 <div class="history-note" id="user-visible-note"></div>
                             </div>
                         </div>
@@ -2247,12 +2247,8 @@
         /* Heatmap */
         renderHeatmap(userDaily);
 
-        /* Hours per day and visible hours per week, next to the heatmap */
-        _hoursRange = 'all';
-        _visibleRange = 'all';
-        _visibleMonth = null;
-        renderHoursGraph(userDaily);
-        renderVisibleGraph(uuids, userDaily);
+        /* Recorded and visible hours, next to the heatmap */
+        renderPersonGraphs(uuids, userDaily);
 
         /* Work profile (admins only), then activity summaries */
         renderUserWorkProfile(uuids);
@@ -2266,7 +2262,7 @@
         ensureSummaries(uuids).then(function(changed){
             if (!changed || _detailSummaryToken !== token) return;
             renderWeeklySummary(uuids, userDaily);
-            renderVisibleGraph(uuids, userDaily);
+            _drawPersonGraphs();                               // keeps the range on screen
             renderActivitySummaries(uuids, undefined, true);   // keep a day pinned while they loaded
         });
     }
@@ -2914,12 +2910,10 @@
     }
 
     /* ---- Hours graphs next to the heatmap (person page) ---- */
-    var _hoursRange = 'all';      // 'all' | 'month' | 'week'
-    var _hoursAnchor = null;      // any day inside the month or week on screen
-    var _hoursDaily = {};
+    var _graphRange = 'all';      // 'all' | 'month' | 'week', for both graphs
+    var _graphAnchor = null;      // any day inside the month or week on screen
+    var _graphUuids = [], _graphDaily = {};
     var _hoursChart = null, _visibleChart = null;
-    var _visibleRange = 'all';    // 'all' | 'month'
-    var _visibleMonth = null;     // first day of the month on screen
 
     function _addDays(d, n) { var r = new Date(d); r.setDate(r.getDate() + n); return r; }
     function _mondayOf(d) { return _addDays(d, -((d.getDay() + 6) % 7)); }
@@ -2949,149 +2943,144 @@
         });
     }
 
-    /* Opens on the whole duration; Month and Week open on the last one with a recording. */
-    function renderHoursGraph(userDaily) {
-        _hoursDaily = userDaily;
+    /* One range control drives both graphs. Opens on the whole duration; Month and
+       Week open on the last one with a recording. */
+    function renderPersonGraphs(uuids, userDaily) {
+        _graphUuids = uuids;
+        _graphDaily = userDaily;
+        _graphRange = 'all';
         var keys = _recordedDays(userDaily);
-        _hoursAnchor = keys.length ? _dayFromKey(keys[keys.length - 1]) : _todayStart();
-        document.querySelectorAll('#user-hours-range button').forEach(function(b) {
-            b.onclick = function() { _hoursRange = b.dataset.range; _drawHoursGraph(); };
+        _graphAnchor = keys.length ? _dayFromKey(keys[keys.length - 1]) : _todayStart();
+        document.querySelectorAll('#user-range button').forEach(function(b) {
+            b.onclick = function() { _graphRange = b.dataset.range; _drawPersonGraphs(); };
         });
-        document.getElementById('user-hours-prev').onclick = function() { _stepHours(-1); };
-        document.getElementById('user-hours-next').onclick = function() { _stepHours(1); };
-        _drawHoursGraph();
+        document.getElementById('user-range-prev').onclick = function() { _stepGraphs(-1); };
+        document.getElementById('user-range-next').onclick = function() { _stepGraphs(1); };
+        _drawPersonGraphs();
     }
 
-    function _stepHours(dir) {
-        _hoursAnchor = _hoursRange === 'month'
-            ? new Date(_hoursAnchor.getFullYear(), _hoursAnchor.getMonth() + dir, 1)
-            : _addDays(_mondayOf(_hoursAnchor), 7 * dir);
-        _drawHoursGraph();
+    function _stepGraphs(dir) {
+        _graphAnchor = _graphRange === 'month'
+            ? new Date(_graphAnchor.getFullYear(), _graphAnchor.getMonth() + dir, 1)
+            : _addDays(_mondayOf(_graphAnchor), 7 * dir);
+        _drawPersonGraphs();
     }
 
-    function _drawHoursGraph() {
+    function _graphTotal(id, value, kind) {
+        document.getElementById(id).innerHTML = '<strong>' + escapeHtml(value) + '</strong> ' + escapeHtml(kind) + ' '
+            + (_graphRange === 'all' ? 'total' : _graphRange);
+    }
+
+    /* Recorded minutes and visible share of a list of days. The share is weighted
+       by segments, as in the "This week" line; pct is null when none was measured. */
+    function _daysSum(days) {
+        var r = { minutes: 0, pct: null, visible: 0 }, sum = 0, count = 0;
+        days.forEach(function(day) {
+            var key = localDateStr(day);
+            r.minutes += (_graphDaily[key] || {}).estimated_minutes || 0;
+            _graphUuids.forEach(function(uid) {
+                (_cachedSummaries[uid] || []).forEach(function(e) {
+                    if (e.date !== key || e.visible_fraction == null || !e.segment_count) return;
+                    sum += e.visible_fraction * e.segment_count;
+                    count += e.segment_count;
+                });
+            });
+        });
+        if (count) r.pct = Math.round(sum / count * 100);
+        if (r.minutes) r.visible = r.pct === null ? null : r.minutes / 60 * r.pct / 100;
+        return r;
+    }
+
+    function _drawPersonGraphs() {
         if (_hoursChart) { _hoursChart.destroy(); _hoursChart = null; }
-        document.querySelectorAll('#user-hours-range button').forEach(function(b) {
-            b.setAttribute('aria-pressed', String(b.dataset.range === _hoursRange));
+        if (_visibleChart) { _visibleChart.destroy(); _visibleChart = null; }
+        document.querySelectorAll('#user-range button').forEach(function(b) {
+            b.setAttribute('aria-pressed', String(b.dataset.range === _graphRange));
         });
-        document.getElementById('user-hours-step').hidden = _hoursRange === 'all';
-        var label = document.getElementById('user-hours-label');
-        var keys = _recordedDays(_hoursDaily);
-        if (!keys.length) { label.textContent = 'No recordings'; return; }
+        document.getElementById('user-range-step').hidden = _graphRange === 'all';
+        var label = document.getElementById('user-range-label');
+        var keys = _recordedDays(_graphDaily);
+        if (!keys.length) {
+            label.textContent = 'No recordings';
+            ['user-hours-total', 'user-visible-total', 'user-visible-note'].forEach(function(id) { document.getElementById(id).textContent = ''; });
+            return;
+        }
 
         var first = _dayFromKey(keys[0]), last = _dayFromKey(keys[keys.length - 1]);
-        var from = first, to = last, name;
-        if (_hoursRange === 'month') {
-            from = new Date(_hoursAnchor.getFullYear(), _hoursAnchor.getMonth(), 1);
+        var from = first, to = last;
+        if (_graphRange === 'month') {
+            from = new Date(_graphAnchor.getFullYear(), _graphAnchor.getMonth(), 1);
             to = new Date(from.getFullYear(), from.getMonth() + 1, 0);
-            name = from.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-        } else if (_hoursRange === 'week') {
-            from = _mondayOf(_hoursAnchor);
+        } else if (_graphRange === 'week') {
+            from = _mondayOf(_graphAnchor);
             to = _addDays(from, 6);
-            name = _daySpan(from, to);
-        } else {
-            name = _daySpan(from, to);
         }
+        label.textContent = _graphRange === 'month'
+            ? from.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : _daySpan(from, to);
         var today = _todayStart();
-        document.getElementById('user-hours-prev').disabled = from <= first;
-        document.getElementById('user-hours-next').disabled = to >= (last > today ? last : today);
+        document.getElementById('user-range-prev').disabled = from <= first;
+        document.getElementById('user-range-next').disabled = to >= (last > today ? last : today);
 
         var days = [];
         for (var d = new Date(from); d <= to; d = _addDays(d, 1)) days.push(d);
-        var hours = days.map(function(day) { return ((_hoursDaily[localDateStr(day)] || {}).estimated_minutes || 0) / 60; });
-        var total = hours.reduce(function(a, b) { return a + b; }, 0);
-        label.textContent = name + ' · ' + fmtDec(total, 1) + 'h';
+        _drawHoursGraph(days);
+        _drawVisibleGraph(days);
+    }
 
+    function _weekdayLabel(day) { return [day.toLocaleDateString('en-US', { weekday: 'short' }), String(day.getDate())]; }
+    function _longDay(day) {
+        return day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function _drawHoursGraph(days) {
+        var hours = days.map(function(day) { return ((_graphDaily[localDateStr(day)] || {}).estimated_minutes || 0) / 60; });
+        _graphTotal('user-hours-total', fmtDec(hours.reduce(function(a, b) { return a + b; }, 0), 1) + 'h', 'recorded');
         var labels = days.map(function(day) {
-            if (_hoursRange === 'week') return [day.toLocaleDateString('en-US', { weekday: 'short' }), String(day.getDate())];
-            return _hoursRange === 'month' ? String(day.getDate()) : _shortDay(day);
+            return _graphRange === 'week' ? _weekdayLabel(day) : _graphRange === 'month' ? String(day.getDate()) : _shortDay(day);
         });
         _hoursChart = _hoursBarChart('user-hours-chart', labels, hours, '#171d22', {
-            title: function(items) {
-                return items.length ? days[items[0].dataIndex].toLocaleDateString('en-US',
-                    { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '';
-            },
+            title: function(items) { return items.length ? _longDay(days[items[0].dataIndex]) : ''; },
             label: function(c) { return fmtDec(c.raw, 2) + 'h recorded'; },
         });
     }
 
-    /* Per week: recorded hours x visible share (daily summaries, weighted by
-       segments), the same sum as the "This week" line. A week with recordings but
-       no measured share gets no bar and is counted in the note, not shown as 0.
-       Month shows the full weeks that touch the month, so a bar has the same
-       value in both ranges. */
-    function renderVisibleGraph(uuids, userDaily) {
-        if (_visibleChart) { _visibleChart.destroy(); _visibleChart = null; }
-        var label = document.getElementById('user-visible-label'), note = document.getElementById('user-visible-note');
-        var prev = document.getElementById('user-visible-prev'), next = document.getElementById('user-visible-next');
-        note.textContent = '';
-        document.querySelectorAll('#user-visible-range button').forEach(function(b) {
-            b.setAttribute('aria-pressed', String(b.dataset.range === _visibleRange));
-            b.onclick = function() { _visibleRange = b.dataset.range; renderVisibleGraph(uuids, userDaily); };
+    /* A bar per week, or per day when one week is on screen. Only the days on
+       screen count, so both graphs always cover the same days: the first and last
+       week of a month can be partial. Recordings without a measured visible share
+       get no bar and are counted in the note, not shown as 0. */
+    function _drawVisibleGraph(days) {
+        var weeks = [];
+        days.forEach(function(day) {
+            if (!weeks.length || day.getDay() === 1) weeks.push([]);
+            weeks[weeks.length - 1].push(day);
         });
-        document.getElementById('user-visible-step').hidden = _visibleRange !== 'month';
-        var keys = _recordedDays(userDaily);
-        if (!keys.length) { label.textContent = 'No recordings'; return; }
+        var perDay = _graphRange === 'week';
+        document.getElementById('user-visible-title').textContent = 'Visible hours per ' + (perDay ? 'day' : 'week');
 
-        var weeks = [], byMonday = {};
-        var first = _dayFromKey(keys[0]), last = _dayFromKey(keys[keys.length - 1]);
-        var from = first, to = last;
-        if (_visibleRange === 'month') {
-            if (!_visibleMonth) _visibleMonth = new Date(last.getFullYear(), last.getMonth(), 1);
-            from = _visibleMonth;
-            to = new Date(from.getFullYear(), from.getMonth() + 1, 0);
-            var today = _todayStart();
-            prev.disabled = from <= first;
-            next.disabled = to >= (last > today ? last : today);
-            var step = function(dir) {
-                _visibleMonth = new Date(from.getFullYear(), from.getMonth() + dir, 1);
-                renderVisibleGraph(uuids, userDaily);
-            };
-            prev.onclick = function() { step(-1); };
-            next.onclick = function() { step(1); };
-        }
-        var lastMonday = _mondayOf(to);
-        for (var m = _mondayOf(from); m <= lastMonday; m = _addDays(m, 7)) {
-            var w = { start: m, minutes: 0, visSum: 0, visCount: 0 };
-            weeks.push(w);
-            byMonday[localDateStr(m)] = w;
-        }
-        function weekOf(key) { return byMonday[localDateStr(_mondayOf(_dayFromKey(key)))]; }
-        keys.forEach(function(k) { var wk = weekOf(k); if (wk) wk.minutes += userDaily[k].estimated_minutes; });
-        uuids.forEach(function(uid) {
-            (_cachedSummaries[uid] || []).forEach(function(e) {
-                var wk = e.date && e.visible_fraction != null && e.segment_count ? weekOf(e.date) : null;
-                if (!wk) return;
-                wk.visSum += e.visible_fraction * e.segment_count;
-                wk.visCount += e.segment_count;
-            });
-        });
-        weeks.forEach(function(wk) {
-            wk.pct = wk.visCount ? Math.round(wk.visSum / wk.visCount * 100) : null;
-            wk.visible = !wk.minutes ? 0 : wk.pct === null ? null : wk.minutes / 60 * wk.pct / 100;
-        });
-        var unknown = weeks.filter(function(wk) { return wk.visible === null; }).length;
-        var measured = weeks.some(function(wk) { return wk.pct !== null; });
-        var total = weeks.reduce(function(a, wk) { return a + (wk.visible || 0); }, 0);
-        var text = measured ? fmtDec(total, 1) + 'h visible' + (_visibleRange === 'all' ? ' in total' : '')
-            : weeks.some(function(wk) { return wk.minutes; }) ? 'No visibility data' : 'No recordings';
-        label.textContent = (_visibleRange === 'month'
-            ? from.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) + ' · ' : '') + text;
-        if (_visibleRange === 'month') note.textContent = 'Full weeks, ' + _daySpan(weeks[0].start, _addDays(lastMonday, 6)) + '. ';
-        if (measured && unknown) note.textContent += 'No visibility data for ' + unknown + (unknown === 1 ? ' week' : ' weeks') + ' with recordings (no bar).';
+        var weekSums = weeks.map(_daysSum);
+        var groups = perDay ? days.map(function(day) { return [day]; }) : weeks;
+        var sums = perDay ? groups.map(_daysSum) : weekSums;
+        var total = weekSums.reduce(function(a, w) { return a + (w.visible || 0); }, 0);
+        var recorded = weekSums.some(function(w) { return w.minutes; });
+        var measured = weekSums.some(function(w) { return w.minutes && w.pct !== null; });
+        _graphTotal('user-visible-total', recorded && !measured ? '–' : fmtDec(total, 1) + 'h', 'visible');
 
-        _visibleChart = _hoursBarChart('user-visible-chart', weeks.map(function(wk) { return _shortDay(wk.start); }),
-            weeks.map(function(wk) { return wk.visible; }), '#506777', {
+        var unknown = sums.filter(function(x) { return x.visible === null; }).length;
+        document.getElementById('user-visible-note').textContent = recorded && !measured ? 'No visibility data for these recordings.'
+            : unknown ? 'No visibility data for ' + unknown + (perDay ? ' day' : ' week') + (unknown === 1 ? '' : 's') + ' with recordings (no bar).' : '';
+
+        _visibleChart = _hoursBarChart('user-visible-chart',
+            groups.map(function(g) { return perDay ? _weekdayLabel(g[0]) : _shortDay(g[0]); }),
+            sums.map(function(x) { return x.visible; }), '#506777', {
             title: function(items) {
                 if (!items.length) return '';
-                var wk = weeks[items[0].dataIndex];
-                return _daySpan(wk.start, _addDays(wk.start, 6));
+                var g = groups[items[0].dataIndex];
+                return g.length === 1 ? _longDay(g[0]) : _daySpan(g[0], g[g.length - 1]);
             },
             label: function(c) {
-                var wk = weeks[c.dataIndex];
-                if (!wk.minutes) return 'No recordings';
-                return [wk.visible === null ? 'Visible: no data' : fmtDec(wk.visible, 1) + 'h visible (' + wk.pct + '%)',
-                    fmtDec(wk.minutes / 60, 1) + 'h recorded'];
+                var x = sums[c.dataIndex];
+                if (!x.minutes) return 'No recordings';
+                return [fmtDec(x.visible, 1) + 'h visible (' + x.pct + '%)', fmtDec(x.minutes / 60, 1) + 'h recorded'];
             },
         });
     }
